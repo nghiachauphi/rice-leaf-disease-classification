@@ -14,7 +14,7 @@ MODELS = ["CNN", *TIMM]
 class SimpleCNN(nn.Module):
     """CNN 4 khối tích chập, huấn luyện từ đầu (mô hình đối chứng)."""
 
-    def __init__(self, n_classes=3, widths=(32, 64, 128, 256)):
+    def __init__(self, n_classes=6, widths=(32, 64, 128, 256)):
         super().__init__()
         layers, c = [], 3
         for w in widths:
@@ -28,7 +28,7 @@ class SimpleCNN(nn.Module):
         return self.head(self.features(x))
 
 
-def build(name, n_classes=3, weights_dir=None):
+def build(name, n_classes=6, weights_dir=None):
     """weights_dir: thư mục chứa file .pth tải sẵn (dùng khi máy không truy cập được Hugging Face)."""
     if name == "CNN":
         return SimpleCNN(n_classes)

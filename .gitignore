@@ -10,3 +10,6 @@ venv/
 .DS_Store
 Thumbs.db
 ~$*
+
+# bộ Kaggle 6 nhãn (1 GB), tải theo README
+dataset_kaggle/

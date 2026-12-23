@@ -1,15 +1,14 @@
 # Xử lý và tiền xử lý dữ liệu
 
-Tài liệu này mô tả ảnh đi từ thư mục `dataset/` đến đầu vào của mô hình như thế nào. Phần lớn mã nằm trong [`src/data.py`](../src/data.py).
+Tài liệu này mô tả ảnh đi từ bộ dữ liệu Kaggle đến đầu vào của mô hình như thế nào. Mã nằm trong [`src/data.py`](../src/data.py) và [`src/make_splits.py`](../src/make_splits.py).
 
 ```
-Ảnh gốc (JPG/PNG)
-  │  load_folder   đọc file, bỏ ảnh hỏng và ảnh trùng
-  │  crop_leaf     cắt khung quanh phiến lá
-  │  resize        224×224, đổi BGR sang RGB
+3.829 ảnh Kaggle, 6 nhãn
+  │  load_folder    bỏ 2.931 ảnh aug_*, ảnh hỏng, 31 ảnh trùng; đưa về 224×224 RGB
   ▼
-Mảng uint8 (120, 224, 224, 3) trong RAM
-  │  folds         chia 5-fold phân tầng: 72 train / 24 validation / 24 test
+867 ảnh gốc
+  │  make_splits    gom ảnh gần giống thành 431 nhóm, chia 5 phần theo nhóm → splits.csv
+  │  folds          mỗi vòng: 3 phần train, 1 phần validation, 1 phần test
   ├─ train ──────────► TRAIN_TF  tăng cường ngẫu nhiên + chuẩn hóa
   └─ val, test, app ─► EVAL_TF   chỉ chuẩn hóa
   ▼
@@ -18,122 +17,96 @@ Tensor float32 (3, 224, 224) → mô hình
 
 ## 1. Dữ liệu gốc
 
-Bộ Rice Leaf Diseases của UCI (https://doi.org/10.24432/C5R013), 120 ảnh lá lúa, chia đều 3 lớp.
+[Rice Disease Dataset](https://www.kaggle.com/datasets/anshulm257/rice-disease-dataset) có 3.829 ảnh lá lúa chụp ngoài ruộng, chia 6 nhãn. Phần lớn (76,5%) là ảnh tác giả đã tăng cường sẵn, tên bắt đầu bằng `aug_`.
 
-| Nhãn | Thư mục | Tên tiếng Việt | Số ảnh | Kích thước ảnh |
-|---|---|---|---|---|
-| 0 | `Bacterial leaf blight` | Bạc lá | 40 | cả 40 ảnh 3081×897 |
-| 1 | `Brown spot` | Đốm nâu | 40 | 21 ảnh 3081×897, còn lại nhiều cỡ, nhỏ nhất 286×92 |
-| 2 | `Leaf smut` | Than lá | 40 | 24 ảnh 3081×897, còn lại nhiều cỡ, từ 250×200 đến 4160×2340 |
+| Số | Thư mục | Tên tiếng Việt | Tổng | Ảnh `aug_` | Ảnh gốc | Sau khi bỏ trùng |
+|---|---|---|---|---|---|---|
+| 0 | `Bacterial Leaf Blight` | Bạc lá | 636 | 547 | 89 | 89 |
+| 1 | `Brown Spot` | Đốm nâu | 646 | 496 | 150 | 141 |
+| 2 | `Healthy Rice Leaf` | Lá khỏe | 653 | 466 | 187 | 184 |
+| 3 | `Leaf Blast` | Đạo ôn | 634 | 526 | 108 | 93 |
+| 4 | `Leaf scald` | Cháy bìa lá | 628 | 552 | 76 | 76 |
+| 5 | `Sheath Blight` | Khô vằn | 632 | 344 | 288 | 284 |
+| | **Tổng** | | **3.829** | **2.931** | **898** | **867** |
 
-Tên thư mục chính là nhãn, và thứ tự trong biến `CLASSES` quyết định số thứ tự của nhãn. Phần lớn ảnh có nền trắng.
-
-**Lưu ý:** kích thước và nguồn ảnh không đều giữa các lớp. Mọi ảnh bạc lá đều cùng một cỡ, còn hai lớp kia có thêm ảnh từ nguồn khác. Mô hình có thể học một phần từ khác biệt về nguồn ảnh thay vì chỉ học dấu hiệu bệnh.
+Tên thư mục chính là nhãn. Thứ tự trong biến `CLASSES` quyết định số thứ tự của nhãn.
 
 ## 2. Đọc và làm sạch: `load_folder`
 
-Với mỗi file trong từng thư mục lớp, theo thứ tự tên:
+1. **Bỏ ảnh `aug_*`.** Đây là bản biến đổi của ảnh gốc, nhưng tên file không cho biết của ảnh nào. Nếu giữ lại, bản biến đổi của một ảnh test có thể nằm trong tập train. Việc tăng cường được làm lại lúc huấn luyện, chỉ trên tập train (mục 5).
+2. **Bỏ ảnh hỏng** không giải mã được. Bộ này không có ảnh hỏng.
+3. **Bỏ ảnh trùng** bằng mã MD5 của file: 31 ảnh, chủ yếu là các file có chữ `Copy` trong tên.
+4. **Đưa về 224×224** bằng `INTER_AREA` và đổi BGR sang RGB. Tỷ lệ khung hình không được giữ: ảnh gốc phần lớn 1200×1600 nên bị co theo chiều dọc.
 
-1. Chỉ nhận đuôi `.jpg`, `.jpeg`, `.png`.
-2. Đọc byte rồi giải mã bằng `cv2.imdecode`. Cách này đọc được cả đường dẫn có dấu tiếng Việt trên Windows.
-3. Bỏ ảnh không giải mã được.
-4. Tính mã MD5 của file và bỏ file trùng. Nếu để lại, một ảnh có thể nằm ở cả train lẫn test và làm kết quả đẹp giả. MD5 chỉ bắt được file giống hệt từng byte, không bắt được ảnh gần giống.
-5. Cắt nền, đổi cỡ, chuyển sang RGB (mục 3).
+Ảnh được dùng nguyên khung hình, không cắt nền, vì nền ruộng cũng màu xanh nên không tách lá đáng tin cậy bằng ngưỡng màu.
 
-Hàm trả về mảng ảnh `X`, mảng nhãn `y` và danh sách đường dẫn. Với bộ UCI, cả 120 ảnh đều được giữ lại.
+## 3. Gom nhóm ảnh gần giống: `make_splits.py`
 
-## 3. Tiền xử lý cố định
+Nhiều ảnh chụp cùng một lá, cách nhau vài giây. MD5 không bắt được vì các file khác nhau từng byte.
 
-Các bước này áp dụng giống nhau cho mọi ảnh, cả khi huấn luyện và khi dự đoán.
+![Ảnh trong cùng một nhóm](../results/groups.png)
 
-### 3.1. Cắt nền theo phiến lá: `crop_leaf`
+Nếu chia ngẫu nhiên, mô hình được kiểm tra trên lá đã thấy khi huấn luyện và accuracy cao giả. Vì vậy hai ảnh được xếp vào cùng nhóm khi thỏa **một trong hai** điều kiện:
 
-Ảnh gốc rất dài và nhiều nền trắng. Nếu thu nhỏ ngay, vết bệnh sẽ còn rất ít điểm ảnh.
+- Độ tương đồng cosine giữa hai vector đặc trưng (EfficientNet-B0 học trên ImageNet) ≥ 0,92. Ngưỡng này được chọn sau khi xem các cặp ảnh ở nhiều mức: từ khoảng 0,95 hầu hết là cùng một lá, còn quanh 0,90 bắt đầu lẫn các lá khác nhau.
+- Thời điểm chụp ghi trong tên file cách nhau ≤ 10 giây. Chỉ 370/867 ảnh có thông tin này.
 
-1. Tạo bản thu nhỏ rộng tối đa 800 px để tính nhanh.
-2. Chuyển sang HSV và giữ các điểm có độ bão hòa S > 60. Nền trắng có S thấp nên bị loại.
-3. Làm sạch nhiễu bằng phép mở hình thái học (morphological opening) với cửa sổ 5×5.
-4. Tìm các vùng liền nhau và lấy vùng lớn nhất làm phiến lá.
-5. Nếu vùng này nhỏ hơn 3% diện tích ảnh thì giữ nguyên ảnh, vì có thể đã nhận nhầm.
-6. Lấy khung chữ nhật quanh lá, nới 3% mỗi phía, quy đổi về tọa độ ảnh gốc rồi cắt.
+Quan hệ có tính bắc cầu: A giống B, B giống C thì cả ba vào một nhóm. Kết quả là 431 nhóm, nhóm lớn nhất có 62 ảnh.
 
-Hàm chỉ cắt khung, không xóa nền bên trong khung. Trên bộ UCI, ảnh sau khi cắt còn khoảng 50–60% diện tích (trung vị của từng lớp).
-
-**Giới hạn:** cách này dựa vào nền trắng. Với ảnh ngoài đồng, nền xanh cũng có độ bão hòa cao nên thường không tách được lá.
-
-### 3.2. Đổi cỡ và hệ màu
-
-- Đổi về 224×224 bằng `INTER_AREA`, phù hợp khi thu nhỏ ảnh. Tỷ lệ khung hình **không** được giữ, nên lá dài bị co theo chiều ngang.
-- Đổi BGR (mặc định của OpenCV) sang RGB, vì trọng số ImageNet dùng RGB.
-
-Hình minh họa các bước (ảnh d, e, f là tăng cường dữ liệu ở mục 5):
-
-![Các bước tiền xử lý](../results/preprocess.png)
+**Lưu ý về nhãn:** 12 nhóm (156 ảnh) chứa ảnh mang nhãn khác nhau dù rất giống nhau hoặc chụp gần như cùng lúc. Có thể lá mắc nhiều bệnh, các lá khác nhau được chụp liền nhau, hoặc nhãn chưa chính xác. Nhãn được giữ nguyên như bộ gốc.
 
 ## 4. Chia dữ liệu: `folds`
 
-Dùng `StratifiedKFold` với 5 phần, có xáo trộn, `random_state` bằng seed (mặc định 0). Ở vòng thứ i:
+`StratifiedGroupKFold` chia 431 nhóm thành 5 phần, vừa giữ mỗi nhóm trong đúng một phần, vừa giữ tỷ lệ nhãn gần bằng nhau. Kết quả lưu trong [`src/splits.csv`](../src/splits.csv) để ai chạy lại cũng dùng đúng cách chia này.
 
-| Tập | Lấy từ | Số ảnh | Mỗi lớp |
-|---|---|---|---|
-| Test | phần i | 24 | 8 |
-| Validation | phần i+1 (quay vòng) | 24 | 8 |
-| Train | 3 phần còn lại | 72 | 24 |
+| Phần | Bạc lá | Đốm nâu | Lá khỏe | Đạo ôn | Cháy bìa lá | Khô vằn | Tổng |
+|---|---|---|---|---|---|---|---|
+| 0 | 26 | 28 | 36 | 31 | 15 | 56 | 192 |
+| 1 | 16 | 28 | 37 | 16 | 15 | 57 | 169 |
+| 2 | 16 | 29 | 37 | 15 | 15 | 57 | 169 |
+| 3 | 16 | 28 | 37 | 16 | 15 | 57 | 169 |
+| 4 | 15 | 28 | 37 | 15 | 16 | 57 | 168 |
 
-- **Phân tầng** giữ tỷ lệ ba lớp bằng nhau trong mọi tập.
-- **Validation** dùng để chọn epoch có loss thấp nhất. **Test** chỉ dùng một lần, sau khi đã chọn xong.
-- Sau 5 vòng, mỗi ảnh được dự đoán đúng một lần bởi mô hình chưa từng thấy nó.
+Ở vòng thứ i: phần i làm test, phần kế tiếp làm validation (chọn epoch), ba phần còn lại làm train (506–530 ảnh). Sau 5 vòng, mỗi ảnh được dự đoán đúng một lần bởi mô hình chưa từng thấy ảnh đó hay ảnh cùng nhóm.
 
-Cắt nền và đổi cỡ được làm trước khi chia, nhưng không gây rò rỉ dữ liệu: mỗi ảnh được xử lý riêng, không dùng thống kê từ ảnh khác.
+**Lớp mất cân bằng:** khô vằn có 284 ảnh, cháy bìa lá chỉ 76. Hàm mất mát dùng trọng số tỷ lệ nghịch với số ảnh của lớp trong tập train, và báo cáo kèm Macro F1 bên cạnh accuracy.
 
 ## 5. Tăng cường dữ liệu: `TRAIN_TF`
 
-Chỉ áp dụng cho tập train. Mỗi lần đọc, ảnh được biến đổi ngẫu nhiên lại, nên qua mỗi epoch mô hình thấy một phiên bản khác. Số ảnh gốc vẫn là 72.
+Chỉ áp dụng cho tập train. Mỗi epoch, ảnh được biến đổi ngẫu nhiên lại nên mô hình thấy một phiên bản khác.
 
 | Phép biến đổi | Tham số | Mục đích |
 |---|---|---|
 | `RandomResizedCrop` | diện tích 70–100%, tỷ lệ 0,8–1,25 | vị trí và cỡ vết bệnh thay đổi |
-| `RandomHorizontalFlip`, `RandomVerticalFlip` | xác suất 50% mỗi phép | hướng đặt lá không ảnh hưởng đến bệnh |
-| `RandomRotation` | ±15°, phần trống tô trắng | lá đặt nghiêng; màu trắng khớp với nền |
+| `RandomHorizontalFlip`, `RandomVerticalFlip` | xác suất 50% mỗi phép | hướng lá không ảnh hưởng đến bệnh |
+| `RandomRotation` | ±15°, phần trống tô màu trung bình ImageNet | lá nghiêng |
 | `ColorJitter` | sáng, tương phản, bão hòa ±20%; sắc độ ±0,02 | ánh sáng và máy ảnh khác nhau |
 
 Sắc độ chỉ thay đổi rất ít vì màu là dấu hiệu quan trọng để phân biệt bệnh.
 
+![Tăng cường dữ liệu](../results/preprocess.png)
+
 ## 6. Chuẩn hóa
 
-Cả `TRAIN_TF` và `EVAL_TF` kết thúc bằng hai bước:
-
-1. `ToTensor`: đưa giá trị từ 0–255 về 0–1, đổi thứ tự thành (kênh, cao, rộng).
-2. `Normalize`: trừ trung bình rồi chia độ lệch chuẩn của ImageNet theo từng kênh.
-
-| | R | G | B |
-|---|---|---|---|
-| Trung bình | 0,485 | 0,456 | 0,406 |
-| Độ lệch chuẩn | 0,229 | 0,224 | 0,225 |
-
-Dùng số liệu ImageNet vì ba mô hình pretrained đã học với cách chuẩn hóa này.
+Cả `TRAIN_TF` và `EVAL_TF` kết thúc bằng `ToTensor` (đưa về 0–1, thứ tự kênh–cao–rộng) và `Normalize`: trừ trung bình (0,485; 0,456; 0,406) rồi chia độ lệch chuẩn (0,229; 0,224; 0,225) của ImageNet cho ba kênh R, G, B. Ba mô hình pretrained đã học với cách chuẩn hóa này.
 
 ## 7. Khi dự đoán ảnh mới
 
-`src/predict.py` và ứng dụng web dùng lại đúng các hàm trên: `crop_leaf` → đổi cỡ 224×224 → RGB → `EVAL_TF`. Nhờ vậy ảnh mới được xử lý giống ảnh test. Trong ứng dụng web có thể tắt bước cắt nền ở thanh bên.
+`src/predict.py` và ứng dụng web dùng đúng các bước trên: đọc ảnh → 224×224 RGB → `EVAL_TF`.
 
 Ứng dụng web còn tính thêm một số chỉ số trong [`src/analysis.py`](../src/analysis.py). Các chỉ số này **không** ảnh hưởng đến dự đoán:
 
 | Chỉ số | Cách tính |
 |---|---|
 | Độ nét | phương sai Laplacian của ảnh xám, cạnh dài tối đa 800 px |
-| Độ sáng | trung bình kênh V |
-| Viền trắng | tỷ lệ điểm trắng (S < 60, V > 120) trong dải 4% quanh mép ảnh; dưới 30% thì cảnh báo ảnh khác dữ liệu huấn luyện |
-| Vùng tổn thương | tỷ lệ điểm không còn xanh (H < 22, H > 150 hoặc S < 60) trong phiến lá; chỉ tính với ảnh nền trắng |
+| Độ sáng | trung bình kênh V trong HSV |
+| Viền trắng | tỷ lệ điểm trắng (S < 60, V > 120) trong dải 4% quanh mép ảnh; từ 30% trở lên thì cảnh báo, vì mô hình học từ ảnh ngoài ruộng |
 | Ổn định khi lật | số bản trong 4 bản (gốc, lật ngang, lật dọc, lật cả hai) cho cùng dự đoán |
 
-Trên bộ UCI, 112/120 ảnh đạt ngưỡng viền trắng; 8 ảnh còn lại không có nền trắng quanh lá. Vùng tổn thương là ước tính bằng ngưỡng màu, chưa được đối chiếu với nhãn vẽ tay.
+### Phân vùng tổn thương: `segment`
 
-## 8. Ảnh ngoài đồng
+1. **Xác định phiến lá.** Người dùng khoanh quanh lá trên ảnh. Nếu không khoanh: ảnh nền trắng được tách bằng độ bão hòa màu; ảnh ngoài ruộng chỉ được gợi ý vùng đổi màu gần tâm bằng GrabCut và **không** tính tỷ lệ, vì cách tự động này hay dính nền.
+2. **Phân loại từng điểm ảnh** theo kênh a* của không gian màu LAB (xanh lục ↔ đỏ): hoại tử khi a* > 136, hoặc nhạt màu (S < 65) và a* > 118; úa vàng khi a* > 121; còn lại là xanh. Thanh "Độ nhạy" dịch các ngưỡng này.
+3. **Tính tỷ lệ** hoại tử và úa vàng trên diện tích lá.
 
-Để kiểm tra khả năng tổng quát hóa, `train.py --ext` nạp thêm một bộ ảnh ngoài đồng gồm 230 ảnh (89 bạc lá, 141 đốm nâu). Bộ này được xử lý khác ở hai điểm:
-
-- Không cắt nền (`crop=False`), vì cách cắt dựa vào nền trắng.
-- Bỏ ảnh đã tăng cường sẵn (tên bắt đầu bằng `aug`) và bản sao (tên chứa `Copy`).
-
-Bộ này chỉ dùng để kiểm tra, không dùng để huấn luyện. Accuracy giảm từ 75,8–94,2% trên ảnh UCI xuống 2,2–40,0%, cho thấy mô hình chưa dùng được với ảnh chụp ngoài đồng.
+Đây là ước tính bằng ngưỡng màu, chưa được đối chiếu với nhãn vẽ tay. Bộ dữ liệu không có nhãn phân vùng nên không huấn luyện được mô hình phân đoạn.

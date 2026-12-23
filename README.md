@@ -1,6 +1,8 @@
 # Phân loại bệnh trên lá lúa sử dụng học sâu
 
-Phân loại ba bệnh bạc lá, đốm nâu và than lá từ ảnh lá lúa, so sánh CNN, ResNet-50, EfficientNet-B0 và ViT-S/16.
+Nhận dạng 6 nhãn từ ảnh lá lúa chụp ngoài ruộng: bạc lá, đốm nâu, lá khỏe, đạo ôn, cháy bìa lá và khô vằn. So sánh bốn mô hình CNN, ResNet-50, EfficientNet-B0 và ViT-S/16.
+
+Bản trực tuyến: https://rice-leaf-disease-classification-nhom2.streamlit.app
 
 ## Chạy ứng dụng web
 Cần Python 3.11 trở lên. Trọng số đã có sẵn trong `weights/`, không cần tải dữ liệu hay huấn luyện.
@@ -8,35 +10,28 @@ Cần Python 3.11 trở lên. Trọng số đã có sẵn trong `weights/`, khô
 pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
-Ứng dụng mở tại http://localhost:8501, gồm trang dự đoán (xác suất, độ bất định, độ ổn định, chất lượng ảnh, vùng tổn thương ước tính, so sánh mô hình, Grad-CAM và occlusion, xuất CSV), trang kết quả và trang dữ liệu.
-
-Bản trực tuyến: https://rice-leaf-disease-classification-nhom2.streamlit.app
+Ứng dụng mở tại http://localhost:8501, gồm:
+- **Dự đoán:** tải ảnh, dán ảnh bằng Ctrl+V, chụp ảnh hoặc dùng ảnh mẫu. Có xác suất, độ bất định, độ ổn định, phân vùng tổn thương, so sánh mô hình, Grad-CAM, occlusion và xuất CSV.
+- **Kết quả:** số liệu và biểu đồ thực nghiệm.
+- **Dữ liệu và phương pháp.**
 
 Đưa lên Streamlit Community Cloud: vào https://share.streamlit.io, chọn repo này, đặt Main file path là `streamlit_app.py` rồi bấm Deploy.
 
-**Giới hạn:** mô hình học từ 120 ảnh nền trắng, không có lớp lá khỏe và sai phần lớn trên ảnh ngoài đồng. Kết quả chỉ để tham khảo.
+**Giới hạn:** mô hình chỉ biết 6 nhãn trên và học từ 867 ảnh. Tỷ lệ tổn thương là ước tính theo màu. Kết quả chỉ để tham khảo.
 
-Cách đọc, làm sạch và tiền xử lý ảnh: [docs/XU_LY_DU_LIEU.md](docs/XU_LY_DU_LIEU.md).
+## Huấn luyện lại
+Cách đọc, làm sạch và chia dữ liệu: [docs/XU_LY_DU_LIEU.md](docs/XU_LY_DU_LIEU.md).
 
-## Chuẩn bị để huấn luyện lại
-1. Cài thư viện như trên. `requirements.txt` dùng bản PyTorch cho CPU; nếu có GPU, cài PyTorch theo https://pytorch.org.
-2. Dữ liệu Rice Leaf Diseases (UCI, 120 ảnh, https://doi.org/10.24432/C5R013) đã có sẵn trong `dataset/`, gồm 3 thư mục con: `Bacterial leaf blight`, `Brown spot`, `Leaf smut`.
-
-## Huấn luyện và đánh giá (trong thư mục src)
+1. Tải [Rice Disease Dataset](https://www.kaggle.com/datasets/anshulm257/rice-disease-dataset) từ Kaggle (khoảng 1 GB) và giải nén vào `dataset_kaggle/`, để có `dataset_kaggle/Rice_Leaf_AUG/<6 thư mục nhãn>`. Bộ dữ liệu không ghi rõ giấy phép nên không đưa vào repo. Repo chỉ có 6 ảnh mẫu thu nhỏ trong `samples/` và các hình minh họa trong `results/` lấy từ bộ này.
+2. `requirements.txt` cài PyTorch bản CPU. Nếu có GPU, cài PyTorch theo https://pytorch.org.
+3. Chạy trong thư mục `src`:
 ```
-python train.py --data ../dataset --out ../runs_new        # huấn luyện 4 mô hình, 5-fold; tự tải trọng số ImageNet
-python evaluate.py --data ../dataset --runs ../runs        # bảng số liệu và biểu đồ trong báo cáo
-python figures.py --data ../dataset                        # hình minh họa dữ liệu
-python export_weights.py --data ../dataset --out ../weights   # tạo lại trọng số cho ứng dụng web
-python predict.py --image la.jpg --model ViT-S/16 --ckpt ../runs_new/ViT-S-16_s0_f0.pt
+python make_splits.py --data ../dataset_kaggle/Rice_Leaf_AUG         # gom nhóm và chia 5 phần (đã có sẵn splits.csv)
+python train.py --data ../dataset_kaggle/Rice_Leaf_AUG --out ../runs # huấn luyện 4 mô hình, 5-fold
+python evaluate.py --runs ../runs --random ../runs_random            # bảng số liệu và biểu đồ
+python figures.py --data ../dataset_kaggle/Rice_Leaf_AUG             # hình minh họa dữ liệu
+python error_analysis.py --data ../dataset_kaggle/Rice_Leaf_AUG      # Grad-CAM và ảnh sai, cần file .pt trong runs/
+python export_weights.py --runs ../runs --out ../weights             # trọng số float16 cho ứng dụng web
+python predict.py --image la.jpg --model ViT-S/16 --ckpt ../weights/ViT-S-16.pt
 ```
-Huấn luyện mất khoảng 70 phút trên CPU 2 nhân; máy có GPU sẽ tự dùng GPU.
-
-`runs/` chứa kết quả dự đoán đã dùng trong báo cáo, nên chạy được `evaluate.py` mà không cần huấn luyện lại.
-`weights/` chứa trọng số float16 của vòng 0 cho ứng dụng web, được huấn luyện lại nên có thể lệch nhẹ so với báo cáo; accuracy đo trên phần test nằm trong các file `.json` đi kèm. Trọng số đủ 5 vòng không kèm theo vì dung lượng lớn; `train.py` sẽ tạo lại. Chạy lại trên máy khác có thể lệch nhẹ.
-`error_analysis.py` vẽ Grad-CAM và ảnh sai, cần file .pt trong `runs/`.
-
-Kiểm tra trên ảnh ngoài đồng: thêm `--ext <thư mục Rice Disease Dataset>` vào lệnh train.py.
-
-## Nguồn dữ liệu
-Ảnh trong `dataset/`, `samples/` và `results/` lấy từ Rice Leaf Diseases, UCI Machine Learning Repository, https://doi.org/10.24432/C5R013.
+`runs/` và `runs_random/` chứa sẵn kết quả dự đoán (`.npz`), nên chạy được `evaluate.py` mà không cần ảnh hay huấn luyện lại. File `.pt` trong `runs/` không kèm theo vì dung lượng lớn. `weights/` là trọng số của vòng 1. Huấn luyện lại trên máy khác có thể cho kết quả lệch nhẹ.

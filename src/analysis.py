@@ -5,7 +5,7 @@ import torch
 
 from data import EVAL_TF, SIZE
 
-WHITE_BORDER = 0.3      # dưới mức này coi như ảnh không có nền trắng
+WHITE_BORDER = 0.3      # từ mức này coi như ảnh có nền trắng
 BLUR, DARK, BRIGHT, SMALL = 25, 100, 245, SIZE
 
 
@@ -27,30 +27,81 @@ def quality(img):
                 brightness=float(hsv[..., 2].mean()), white_border=float(white[edge].mean()))
 
 
-def lesions(img):
-    """Ước tính vùng tổn thương theo màu, chỉ dùng cho ảnh nền trắng.
+def _largest(mask, center=False):
+    """Vùng liền lớn nhất; center=True ưu tiên vùng gần tâm ảnh."""
+    n, lab, stats, cen = cv2.connectedComponentsWithStats(mask)
+    if n < 2:
+        return np.zeros_like(mask)
+    score = stats[1:, 4].astype(float)
+    if center:
+        h, w = mask.shape
+        score *= np.exp(-(((cen[1:] - (w / 2, h / 2)) / (w, h)) ** 2).sum(1) / 0.15)
+    return (lab == 1 + score.argmax()).astype(np.uint8)
 
-    Phiến lá là vùng có màu lớn nhất đã lấp lỗ; tổn thương là phần không còn xanh (nâu, vàng cam, xám trắng).
-    Trả về (ảnh RGB tô vùng tổn thương, tỷ lệ diện tích, số vết) hoặc None nếu không tách được lá.
+
+def _fill(mask):
+    cs, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    return cv2.drawContours(np.zeros_like(mask), cs, -1, 1, -1)
+
+
+def leaf_mask(s, white):
+    """Tách phiến lá. Nền trắng: ngưỡng độ bão hòa. Ngoài đồng: GrabCut, khởi tạo từ vùng ngả vàng/nâu lớn gần tâm."""
+    if white:
+        S = cv2.cvtColor(s, cv2.COLOR_BGR2HSV)[..., 1]
+        m = cv2.morphologyEx((S > 60).astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        return _fill(_largest(m))
+    a = cv2.cvtColor(cv2.GaussianBlur(s, (5, 5), 0), cv2.COLOR_BGR2LAB)
+    seed = ((a[..., 1] > 121) & (a[..., 0] > 90)).astype(np.uint8)
+    seed = cv2.morphologyEx(seed, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    seed = _largest(cv2.morphologyEx(seed, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)), center=True)
+    if seed.mean() < 0.01:
+        return seed * 0
+    r = max(9, int(min(s.shape[:2]) * 0.06)) | 1
+    near = cv2.dilate(seed, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r)))
+    gc = np.full(seed.shape, cv2.GC_BGD, np.uint8)
+    gc[near > 0] = cv2.GC_PR_BGD
+    gc[seed > 0] = cv2.GC_PR_FGD
+    gc[cv2.erode(seed, np.ones((5, 5), np.uint8)) > 0] = cv2.GC_FGD
+    cv2.setRNGSeed(0)
+    cv2.grabCut(s, gc, None, np.zeros((1, 65)), np.zeros((1, 65)), 3, cv2.GC_INIT_WITH_MASK)
+    m = np.isin(gc, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
+    return _fill(_largest(cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))))
+
+
+def segment(img, sensitivity=0, polygon=None):
+    """Phân vùng phiến lá theo màu: còn xanh, vàng úa, hoại tử (nâu hoặc xám trắng).
+
+    polygon: các điểm (x, y) trong khoảng 0..1 do người dùng khoanh quanh lá; bỏ trống thì tự tách lá.
+    sensitivity từ -10 đến 10: càng cao thì càng nhiều điểm bị tính là tổn thương. Trả về dict hoặc None nếu
+    không tách được lá. Đây là ước tính theo ngưỡng màu, không phải mô hình học từ nhãn vẽ tay.
     """
-    s = shrink(img)
-    hsv = cv2.cvtColor(cv2.GaussianBlur(s, (3, 3), 0), cv2.COLOR_BGR2HSV)
-    H, S = hsv[..., 0], hsv[..., 1]
-    m = cv2.morphologyEx((S > 60).astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
-    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    if not cs or cv2.contourArea(max(cs, key=cv2.contourArea)) < 0.03 * m.size:
+    s = shrink(img, 640)
+    white = quality(img)["white_border"] >= WHITE_BORDER
+    if polygon:
+        pts = (np.array(polygon) * (s.shape[1] - 1, s.shape[0] - 1)).round().astype(np.int32)
+        leaf = cv2.fillPoly(np.zeros(s.shape[:2], np.uint8), [pts], 1)
+        if white:                                   # nền trắng nằm trong vùng khoanh không phải là lá
+            leaf &= leaf_mask(s, True)
+    else:
+        leaf = leaf_mask(s, white)
+    if leaf.mean() < 0.01:
         return None
-    leaf = cv2.drawContours(np.zeros_like(m), [max(cs, key=cv2.contourArea)], -1, 1, -1)
-    inner = cv2.erode(leaf, np.ones((5, 5), np.uint8))      # bỏ mép lá vì màu lẫn với nền
-    bad = inner & ((H < 22) | (H > 150) | (S < 60)).astype(np.uint8)
-    bad = cv2.morphologyEx(bad, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    n, _, stats, _ = cv2.connectedComponentsWithStats(bad)
+    inner = cv2.erode(leaf, np.ones((3, 3), np.uint8)) > 0
+    b = cv2.GaussianBlur(s, (3, 3), 0)
+    A, S = cv2.cvtColor(b, cv2.COLOR_BGR2LAB)[..., 1].astype(int), cv2.cvtColor(b, cv2.COLOR_BGR2HSV)[..., 1]
+    dead = inner & ((A > 136 - sensitivity) | ((S < 65 + 2 * sensitivity) & (A > 118)))
+    dead = cv2.morphologyEx(dead.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0
+    yellow = inner & ~dead & (A > 121 - sensitivity)
     rgb = cv2.cvtColor(s, cv2.COLOR_BGR2RGB)
-    out = rgb.copy()
-    out[bad > 0] = (0.35 * rgb[bad > 0] + 0.65 * np.array([220, 30, 60])).astype(np.uint8)
-    edges, _ = cv2.findContours(leaf, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    cv2.drawContours(out, edges, -1, (30, 90, 220), 2)
-    return out, float(bad.sum() / max(1, inner.sum())), int((stats[1:, 4] >= 12).sum())
+    out = (rgb * np.where(leaf[..., None] > 0, 1, 0.35)).astype(np.uint8)
+    for m, c in ((yellow, (255, 200, 0)), (dead, (220, 30, 60))):
+        out[m] = (0.45 * rgb[m] + 0.55 * np.array(c)).astype(np.uint8)
+    cs, _ = cv2.findContours(leaf, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    cv2.drawContours(out, cs, -1, (40, 110, 255), 2)
+    n, _, st, _ = cv2.connectedComponentsWithStats(dead.astype(np.uint8))
+    area = max(1, inner.sum())
+    return dict(image=out, leaf=float(leaf.mean()), reliable=bool(polygon) or white, dead=float(dead.sum() / area), yellow=float(yellow.sum() / area),
+                spots=int((st[1:, 4] >= 12).sum()))
 
 
 @torch.no_grad()
@@ -65,7 +116,7 @@ def flips(x):
 
 
 def entropy(p):
-    """Entropy chuẩn hóa: 0 là chắc chắn, 1 là ba lớp ngang nhau."""
+    """Entropy chuẩn hóa: 0 là chắc chắn, 1 là các lớp ngang nhau."""
     p = np.clip(p, 1e-9, 1)
     return float(-(p * np.log(p)).sum() / np.log(len(p)))
 

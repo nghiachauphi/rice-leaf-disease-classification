@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import torch
 
-from data import EVAL_TF
+from data import CLASSES, EVAL_TF
 from models import build
 
 LAYER = {"ResNet-50": lambda m: m.layer4[-1], "EfficientNet-B0": lambda m: m.bn2, "CNN": lambda m: m.features[-2]}
@@ -12,7 +12,7 @@ LAYER = {"ResNet-50": lambda m: m.layer4[-1], "EfficientNet-B0": lambda m: m.bn2
 def load(name, ckpt):
     import timm
     from models import TIMM
-    m = build(name) if name == "CNN" else timm.create_model(TIMM[name], pretrained=False, num_classes=3)
+    m = build(name) if name == "CNN" else timm.create_model(TIMM[name], pretrained=False, num_classes=len(CLASSES))
     m.load_state_dict(torch.load(ckpt, map_location="cpu", weights_only=True))
     return m.eval()
 

@@ -1,400 +1,585 @@
 {
+ "n": 867,
+ "groups": 431,
+ "counts": [
+  89,
+  141,
+  184,
+  93,
+  76,
+  284
+ ],
  "models": {
   "CNN": {
-   "acc": 0.8833333333333333,
+   "acc": 0.6459054209919262,
    "ci": [
-    0.8136649880680831,
-    0.9292194707890375
+    0.5833314376706097,
+    0.7110572847700465
    ],
+   "correct": 560,
    "fold": [
-    0.9166666666666666,
-    0.9583333333333334,
-    0.9583333333333334,
-    0.75,
-    0.8333333333333334
+    0.6197916666666666,
+    0.727810650887574,
+    0.6745562130177515,
+    0.6390532544378699,
+    0.5714285714285714
    ],
-   "fold_std": 0.09033118078616166,
-   "precision": 0.8816024856416534,
-   "recall": 0.8833333333333333,
-   "f1": 0.8818174352717589,
-   "auc": 0.9421875,
+   "fold_std": 0.05874324976824802,
+   "precision": 0.5555628141036992,
+   "recall": 0.5662866824716358,
+   "f1": 0.5545114678031036,
+   "auc": 0.8548717671612767,
    "per_class": {
     "precision": [
-     0.9302325581395349,
-     0.8461538461538461,
-     0.868421052631579
+     0.43609022556390975,
+     0.6384615384615384,
+     0.7783018867924528,
+     0.28169014084507044,
+     0.39655172413793105,
+     0.8022813688212928
     ],
     "recall": [
-     1.0,
-     0.825,
-     0.825
+     0.651685393258427,
+     0.5886524822695035,
+     0.8967391304347826,
+     0.21505376344086022,
+     0.3026315789473684,
+     0.7429577464788732
     ],
     "f1": [
-     0.963855421686747,
-     0.8354430379746836,
-     0.8461538461538461
+     0.5225225225225225,
+     0.6125461254612546,
+     0.8333333333333334,
+     0.24390243902439024,
+     0.34328358208955223,
+     0.7714808043875686
     ]
    },
    "cm": [
     [
-     40,
+     58,
+     8,
+     8,
+     11,
      0,
-     0
+     4
     ],
     [
+     5,
+     83,
+     22,
+     9,
+     9,
+     13
+    ],
+    [
+     7,
      2,
+     165,
+     2,
+     0,
+     8
+    ],
+    [
      33,
-     5
+     16,
+     3,
+     20,
+     10,
+     11
     ],
     [
      1,
-     6,
-     33
+     12,
+     5,
+     19,
+     23,
+     16
+    ],
+    [
+     29,
+     9,
+     9,
+     10,
+     16,
+     211
     ]
    ],
-   "wrong": [
-    "Brown spot/DSC_0104.jpg",
-    "Brown spot/DSC_0106.jpg",
-    "Brown spot/DSC_0295.JPG",
-    "Brown spot/DSC_0324.JPG",
-    "Brown spot/DSC_0329.jpg",
-    "Brown spot/DSC_0332.JPG",
-    "Brown spot/DSC_0394.jpg",
-    "Leaf smut/DSC_0308.JPG",
-    "Leaf smut/DSC_0320.JPG",
-    "Leaf smut/DSC_0322.jpg",
-    "Leaf smut/DSC_0500.jpg",
-    "Leaf smut/DSC_0505.jpg",
-    "Leaf smut/DSC_0509.jpg",
-    "Leaf smut/DSC_0516.jpg"
-   ],
-   "params": 389667,
-   "train_s": 135.11571378707885,
-   "infer_ms": 13.55709433555603,
-   "ext": {
-    "acc": 0.09565217391304348,
-    "mean_single": 0.15130434782608698,
-    "cm": [
-     [
-      20,
-      0,
-      69
-     ],
-     [
-      14,
-      2,
-      125
-     ]
-    ]
-   }
+   "params": 390438,
+   "train_s": 304.6731698036194
   },
   "ResNet-50": {
-   "acc": 0.8916666666666667,
+   "acc": 0.7554786620530565,
    "ci": [
-    0.8234449199472613,
-    0.9355892010589275
+    0.6910243367953494,
+    0.8202699674216148
    ],
+   "correct": 655,
    "fold": [
-    0.9166666666666666,
-    0.75,
-    1.0,
-    0.875,
-    0.9166666666666666
+    0.6927083333333334,
+    0.7692307692307693,
+    0.863905325443787,
+    0.757396449704142,
+    0.7023809523809523
    ],
-   "fold_std": 0.09128709291752768,
-   "precision": 0.8930271735149784,
-   "recall": 0.8916666666666666,
-   "f1": 0.8916823415468401,
-   "auc": 0.9791666666666666,
+   "fold_std": 0.06836497445264444,
+   "precision": 0.6544319929620275,
+   "recall": 0.6788684813972808,
+   "f1": 0.662957312364246,
+   "auc": 0.8970476537811821,
    "per_class": {
     "precision": [
-     0.926829268292683,
-     0.8333333333333334,
-     0.918918918918919
+     0.5126050420168067,
+     0.7446808510638298,
+     0.8944723618090452,
+     0.22727272727272727,
+     0.5975609756097561,
+     0.95
     ],
     "recall": [
-     0.95,
-     0.875,
-     0.85
+     0.6853932584269663,
+     0.7446808510638298,
+     0.967391304347826,
+     0.16129032258064516,
+     0.6447368421052632,
+     0.8697183098591549
     ],
     "f1": [
-     0.9382716049382716,
-     0.8536585365853658,
-     0.8831168831168831
+     0.5865384615384616,
+     0.7446808510638298,
+     0.9295039164490861,
+     0.18867924528301888,
+     0.620253164556962,
+     0.9080882352941176
     ]
    },
    "cm": [
     [
-     38,
+     61,
+     7,
+     0,
+     19,
      2,
      0
     ],
     [
-     2,
-     35,
+     13,
+     105,
+     10,
+     4,
+     6,
      3
+    ],
+    [
+     0,
+     0,
+     178,
+     1,
+     4,
+     1
+    ],
+    [
+     40,
+     14,
+     4,
+     15,
+     13,
+     7
     ],
     [
      1,
-     5,
-     34
-    ]
-   ],
-   "wrong": [
-    "Bacterial leaf blight/DSC_0388.JPG",
-    "Bacterial leaf blight/DSC_0390.JPG",
-    "Brown spot/DSC_0100.jpg",
-    "Brown spot/DSC_0104.jpg",
-    "Brown spot/DSC_0106.jpg",
-    "Brown spot/DSC_0114.jpg",
-    "Brown spot/DSC_0329.jpg",
-    "Leaf smut/DSC_0507.jpg",
-    "Leaf smut/DSC_0508.jpg",
-    "Leaf smut/DSC_0512.jpg",
-    "Leaf smut/DSC_0513.jpg",
-    "Leaf smut/DSC_0514.jpg",
-    "Leaf smut/DSC_0515.jpg"
-   ],
-   "params": 23514179,
-   "train_s": 280.43113312721255,
-   "infer_ms": 57.629688580830894,
-   "ext": {
-    "acc": 0.021739130434782608,
-    "mean_single": 0.08521739130434783,
-    "cm": [
-     [
-      0,
-      0,
-      89
-     ],
-     [
-      5,
-      5,
-      131
-     ]
-    ]
-   }
-  },
-  "EfficientNet-B0": {
-   "acc": 0.7583333333333333,
-   "ci": [
-    0.6744968590361364,
-    0.8261426675849666
-   ],
-   "fold": [
-    0.75,
-    0.5,
-    0.8333333333333334,
-    0.8333333333333334,
-    0.875
-   ],
-   "fold_std": 0.15138251770487457,
-   "precision": 0.7596533073889254,
-   "recall": 0.7583333333333333,
-   "f1": 0.758462607326417,
-   "auc": 0.928125,
-   "per_class": {
-    "precision": [
-     0.7948717948717948,
-     0.7209302325581395,
-     0.7631578947368421
-    ],
-    "recall": [
-     0.775,
-     0.775,
-     0.725
-    ],
-    "f1": [
-     0.7848101265822784,
-     0.7469879518072289,
-     0.7435897435897436
-    ]
-   },
-   "cm": [
-    [
-     31,
-     6,
-     3
-    ],
-    [
+     14,
      3,
-     31,
-     6
-    ],
-    [
-     5,
-     6,
-     29
-    ]
-   ],
-   "wrong": [
-    "Bacterial leaf blight/DSC_0377.JPG",
-    "Bacterial leaf blight/DSC_0381.JPG",
-    "Bacterial leaf blight/DSC_0388.JPG",
-    "Bacterial leaf blight/DSC_0389.JPG",
-    "Bacterial leaf blight/DSC_0392.JPG",
-    "Bacterial leaf blight/DSC_0398.JPG",
-    "Bacterial leaf blight/DSC_0400.JPG",
-    "Bacterial leaf blight/DSC_0700.jpg",
-    "Bacterial leaf blight/DSC_0702.jpg",
-    "Brown spot/DSC_0101.jpg",
-    "Brown spot/DSC_0104.jpg",
-    "Brown spot/DSC_0106.jpg",
-    "Brown spot/DSC_0113.jpg",
-    "Brown spot/DSC_0116.jpg",
-    "Brown spot/DSC_0296.jpg",
-    "Brown spot/DSC_0303.JPG",
-    "Brown spot/DSC_0329.jpg",
-    "Brown spot/DSC_0391.jpg",
-    "Leaf smut/DSC_0309.JPG",
-    "Leaf smut/DSC_0315.jpg",
-    "Leaf smut/DSC_0336.jpg",
-    "Leaf smut/DSC_0500.jpg",
-    "Leaf smut/DSC_0507.jpg",
-    "Leaf smut/DSC_0508.jpg",
-    "Leaf smut/DSC_0510.jpg",
-    "Leaf smut/DSC_0511.jpg",
-    "Leaf smut/DSC_0512.jpg",
-    "Leaf smut/DSC_0514.jpg",
-    "Leaf smut/DSC_0515.jpg"
-   ],
-   "params": 4011391,
-   "train_s": 97.86339416503907,
-   "infer_ms": 13.63829771677653,
-   "ext": {
-    "acc": 0.4,
-    "mean_single": 0.33999999999999997,
-    "cm": [
-     [
-      60,
-      12,
-      17
-     ],
-     [
-      51,
-      32,
-      58
-     ]
-    ]
-   }
-  },
-  "ViT-S/16": {
-   "acc": 0.9416666666666667,
-   "ci": [
-    0.8844727405319686,
-    0.9714593533686271
-   ],
-   "fold": [
-    0.9583333333333334,
-    0.9583333333333334,
-    0.9583333333333334,
-    0.9583333333333334,
-    0.875
-   ],
-   "fold_std": 0.03726779962499651,
-   "precision": 0.9413919413919413,
-   "recall": 0.9416666666666668,
-   "f1": 0.941237007306782,
-   "auc": 0.99375,
-   "per_class": {
-    "precision": [
-     0.9523809523809523,
-     0.9230769230769231,
-     0.9487179487179487
-    ],
-    "recall": [
-     1.0,
-     0.9,
-     0.925
-    ],
-    "f1": [
-     0.975609756097561,
-     0.9113924050632911,
-     0.9367088607594937
-    ]
-   },
-   "cm": [
-    [
-     40,
-     0,
-     0
-    ],
-    [
-     2,
-     36,
+     7,
+     49,
      2
     ],
     [
-     0,
+     4,
+     1,
+     4,
+     20,
+     8,
+     247
+    ]
+   ],
+   "params": 23520326,
+   "train_s": 351.867099905014
+  },
+  "EfficientNet-B0": {
+   "acc": 0.5813148788927336,
+   "ci": [
+    0.5249407469994367,
+    0.6431138818586943
+   ],
+   "correct": 504,
+   "fold": [
+    0.5416666666666666,
+    0.6982248520710059,
+    0.5976331360946746,
+    0.5621301775147929,
+    0.5119047619047619
+   ],
+   "fold_std": 0.07191497539322958,
+   "precision": 0.50306375708108,
+   "recall": 0.5301697949518166,
+   "f1": 0.5080103461988976,
+   "auc": 0.8046171791690477,
+   "per_class": {
+    "precision": [
+     0.4013605442176871,
+     0.5,
+     0.7551020408163265,
+     0.16666666666666666,
+     0.3695652173913043,
+     0.8256880733944955
+    ],
+    "recall": [
+     0.6629213483146067,
+     0.5035460992907801,
+     0.8043478260869565,
+     0.12903225806451613,
+     0.4473684210526316,
+     0.6338028169014085
+    ],
+    "f1": [
+     0.5,
+     0.5017667844522968,
+     0.7789473684210526,
+     0.14545454545454545,
+     0.40476190476190477,
+     0.7171314741035857
+    ]
+   },
+   "cm": [
+    [
+     59,
+     8,
+     2,
+     12,
      3,
-     37
+     5
+    ],
+    [
+     18,
+     71,
+     15,
+     13,
+     15,
+     9
+    ],
+    [
+     5,
+     15,
+     148,
+     5,
+     7,
+     4
+    ],
+    [
+     34,
+     13,
+     7,
+     12,
+     13,
+     14
+    ],
+    [
+     4,
+     15,
+     10,
+     7,
+     34,
+     6
+    ],
+    [
+     27,
+     20,
+     14,
+     23,
+     20,
+     180
     ]
    ],
-   "wrong": [
-    "Brown spot/DSC_0106.jpg",
-    "Brown spot/DSC_0295.JPG",
-    "Brown spot/DSC_0329.jpg",
-    "Brown spot/DSC_0394.jpg",
-    "Leaf smut/DSC_0509.jpg",
-    "Leaf smut/DSC_0513.jpg",
-    "Leaf smut/DSC_0515.jpg"
+   "params": 4015234,
+   "train_s": 385.7580859184265
+  },
+  "ViT-S/16": {
+   "acc": 0.7520184544405998,
+   "ci": [
+    0.6850128421411782,
+    0.8203241838653165
    ],
-   "params": 21600075,
-   "train_s": 304.4702029705048,
-   "infer_ms": 67.09242860476175,
-   "ext": {
-    "acc": 0.10869565217391304,
-    "mean_single": 0.14782608695652172,
-    "cm": [
-     [
-      24,
-      0,
-      65
-     ],
-     [
-      24,
-      1,
-      116
-     ]
+   "correct": 652,
+   "fold": [
+    0.703125,
+    0.7633136094674556,
+    0.863905325443787,
+    0.7337278106508875,
+    0.7023809523809523
+   ],
+   "fold_std": 0.06675919519988273,
+   "precision": 0.6537637626705327,
+   "recall": 0.6653179682840763,
+   "f1": 0.6553951790728761,
+   "auc": 0.8855815913377869,
+   "per_class": {
+    "precision": [
+     0.46825396825396826,
+     0.824,
+     0.9368421052631579,
+     0.2676056338028169,
+     0.5061728395061729,
+     0.9197080291970803
+    ],
+    "recall": [
+     0.6629213483146067,
+     0.7304964539007093,
+     0.967391304347826,
+     0.20430107526881722,
+     0.5394736842105263,
+     0.8873239436619719
+    ],
+    "f1": [
+     0.5488372093023256,
+     0.7744360902255639,
+     0.9518716577540107,
+     0.23170731707317074,
+     0.5222929936305732,
+     0.9032258064516129
     ]
-   }
+   },
+   "cm": [
+    [
+     59,
+     1,
+     0,
+     22,
+     6,
+     1
+    ],
+    [
+     12,
+     103,
+     8,
+     4,
+     10,
+     4
+    ],
+    [
+     0,
+     2,
+     178,
+     0,
+     2,
+     2
+    ],
+    [
+     41,
+     13,
+     0,
+     19,
+     10,
+     10
+    ],
+    [
+     2,
+     5,
+     1,
+     22,
+     41,
+     5
+    ],
+    [
+     12,
+     1,
+     3,
+     4,
+     12,
+     252
+    ]
+   ],
+   "params": 21601230,
+   "train_s": 160.57281098365783
   }
  },
  "mcnemar": {
   "CNN vs ResNet-50": {
-   "only_first": 10,
-   "only_second": 11,
-   "p": 1.0
+   "only_first": 58,
+   "only_second": 153,
+   "p": 4.578212263424356e-11
   },
   "CNN vs EfficientNet-B0": {
-   "only_first": 25,
-   "only_second": 10,
-   "p": 0.016673847800120715
+   "only_first": 151,
+   "only_second": 95,
+   "p": 0.00043099650145527027
   },
   "CNN vs ViT-S/16": {
-   "only_first": 2,
-   "only_second": 9,
-   "p": 0.0654296875
+   "only_first": 44,
+   "only_second": 136,
+   "p": 3.945592409973767e-12
   },
   "ResNet-50 vs EfficientNet-B0": {
-   "only_first": 20,
-   "only_second": 4,
-   "p": 0.001543879508972168
+   "only_first": 195,
+   "only_second": 44,
+   "p": 7.165224276508467e-24
   },
   "ResNet-50 vs ViT-S/16": {
-   "only_first": 3,
-   "only_second": 9,
-   "p": 0.14599609375
+   "only_first": 55,
+   "only_second": 52,
+   "p": 0.8468020751891953
   },
   "EfficientNet-B0 vs ViT-S/16": {
-   "only_first": 4,
-   "only_second": 26,
-   "p": 5.9476122260093696e-05
+   "only_first": 43,
+   "only_second": 191,
+   "p": 1.8902139139882188e-23
   }
  },
  "wrong_by_all_pretrained": [
-  "Brown spot/DSC_0106.jpg",
-  "Brown spot/DSC_0329.jpg",
-  "Leaf smut/DSC_0515.jpg"
- ]
+  "Bacterial Leaf Blight/20231006_164208.jpg",
+  "Bacterial Leaf Blight/IMG_20231014_172951.jpg",
+  "Bacterial Leaf Blight/IMG_20231014_172953.jpg",
+  "Bacterial Leaf Blight/IMG_20231014_173001.jpg",
+  "Bacterial Leaf Blight/IMG_20231014_173003.jpg",
+  "Bacterial Leaf Blight/IMG_20231014_173132.jpg",
+  "Bacterial Leaf Blight/IMG_20231014_173716.jpg",
+  "Bacterial Leaf Blight/IMG_20231014_173718.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143024.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143030.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143032.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143106.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143107.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143621.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143623.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143623_1.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143624.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_143627.jpg",
+  "Bacterial Leaf Blight/IMG_20231018_144111.jpg",
+  "Brown Spot/20231006_165801.jpg",
+  "Brown Spot/Brown_spot (141).jpg",
+  "Brown Spot/Brown_spot (142).jpg",
+  "Brown Spot/Brown_spot (193).jpg",
+  "Brown Spot/Brown_spot (208).jpg",
+  "Brown Spot/Brown_spot (219).jpg",
+  "Brown Spot/Brown_spot (220).jpg",
+  "Brown Spot/IMG_20231014_171716.jpg",
+  "Brown Spot/IMG_20231014_171720.jpg",
+  "Brown Spot/IMG_20231014_172133.jpg",
+  "Brown Spot/IMG_20231014_172149.jpg",
+  "Brown Spot/IMG_20231014_173237.jpg",
+  "Brown Spot/IMG_20231014_173242.jpg",
+  "Brown Spot/IMG_20231014_173243.jpg",
+  "Brown Spot/IMG_20231018_142945.jpg",
+  "Brown Spot/IMG_20231018_142949.jpg",
+  "Brown Spot/IMG_20231018_142956_1.jpg",
+  "Brown Spot/IMG_20231018_144202.jpg",
+  "Brown Spot/IMG_20231018_144202_1.jpg",
+  "Healthy Rice Leaf/Healthy_rice_leaf (136).jpg",
+  "Healthy Rice Leaf/Healthy_rice_leaf (138).jpg",
+  "Healthy Rice Leaf/Healthy_rice_leaf (25).jpg",
+  "Leaf Blast/IMG_20231006_165455.jpg",
+  "Leaf Blast/IMG_20231006_165457.jpg",
+  "Leaf Blast/IMG_20231006_165745.jpg",
+  "Leaf Blast/IMG_20231006_170130.jpg",
+  "Leaf Blast/IMG_20231006_170426.jpg",
+  "Leaf Blast/IMG_20231006_170556.jpg",
+  "Leaf Blast/IMG_20231006_170601.jpg",
+  "Leaf Blast/IMG_20231014_170722.jpg",
+  "Leaf Blast/IMG_20231014_170724.jpg",
+  "Leaf Blast/IMG_20231014_170728.jpg",
+  "Leaf Blast/IMG_20231014_170731.jpg",
+  "Leaf Blast/IMG_20231014_170734.jpg",
+  "Leaf Blast/IMG_20231014_171542.jpg",
+  "Leaf Blast/IMG_20231014_171543.jpg",
+  "Leaf Blast/IMG_20231014_171543_1.jpg",
+  "Leaf Blast/IMG_20231014_171544.jpg",
+  "Leaf Blast/IMG_20231014_171554.jpg",
+  "Leaf Blast/IMG_20231014_171556.jpg",
+  "Leaf Blast/IMG_20231014_172034.jpg",
+  "Leaf Blast/IMG_20231014_172035.jpg",
+  "Leaf Blast/IMG_20231014_172049.jpg",
+  "Leaf Blast/IMG_20231014_172510.jpg",
+  "Leaf Blast/IMG_20231014_172551.jpg",
+  "Leaf Blast/IMG_20231014_172552.jpg",
+  "Leaf Blast/IMG_20231014_172552_1.jpg",
+  "Leaf Blast/IMG_20231014_172553.jpg",
+  "Leaf Blast/IMG_20231014_172654.jpg",
+  "Leaf Blast/IMG_20231014_172657.jpg",
+  "Leaf Blast/IMG_20231014_172705.jpg",
+  "Leaf Blast/IMG_20231018_143021.jpg",
+  "Leaf Blast/IMG_20231018_143021_1.jpg",
+  "Leaf Blast/IMG_20231018_143023.jpg",
+  "Leaf Blast/IMG_20231018_143101.jpg",
+  "Leaf Blast/IMG_20231018_143153.jpg",
+  "Leaf Blast/IMG_20231018_143154.jpg",
+  "Leaf Blast/IMG_20231018_143157.jpg",
+  "Leaf Blast/IMG_20231018_143157_1.jpg",
+  "Leaf Blast/IMG_20231018_143200.jpg",
+  "Leaf Blast/IMG_20231018_143201.jpg",
+  "Leaf Blast/IMG_20231018_143739.jpg",
+  "Leaf Blast/IMG_20231018_143740.jpg",
+  "Leaf Blast/IMG_20231018_143750 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143751.jpg",
+  "Leaf Blast/IMG_20231018_143752.jpg",
+  "Leaf Blast/IMG_20231018_143752_1.jpg",
+  "Leaf Blast/IMG_20231018_143753 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143802.jpg",
+  "Leaf Blast/IMG_20231018_143803 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143837.jpg",
+  "Leaf Blast/IMG_20231018_143838 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143839 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143840 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143841 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143842 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143842_1 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143843 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143844 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143855 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143856 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143856_1 - Copy.jpg",
+  "Leaf Blast/IMG_20231018_143857 - Copy.jpg",
+  "Leaf scald/Leaf_scald (104).jpg",
+  "Leaf scald/Leaf_scald (18).jpg",
+  "Leaf scald/Leaf_scald (19).jpg",
+  "Leaf scald/Leaf_scald (20).jpg",
+  "Leaf scald/Leaf_scald (21).jpg",
+  "Leaf scald/Leaf_scald (22).jpg",
+  "Leaf scald/Leaf_scald (23).jpg",
+  "Leaf scald/Leaf_scald (24).jpg",
+  "Leaf scald/Leaf_scald (25).jpg",
+  "Leaf scald/Leaf_scald (26).jpg",
+  "Leaf scald/Leaf_scald (27).jpg",
+  "Leaf scald/Leaf_scald (28).jpg",
+  "Leaf scald/Leaf_scald (29).jpg",
+  "Leaf scald/Leaf_scald (30).jpg",
+  "Leaf scald/Leaf_scald (31).jpg",
+  "Leaf scald/Leaf_scald (32).jpg",
+  "Leaf scald/Leaf_scald (69).jpg",
+  "Leaf scald/Leaf_scald (71).jpg",
+  "Leaf scald/Leaf_scald (79).jpg",
+  "Leaf scald/Leaf_scald (80).jpg",
+  "Leaf scald/Leaf_scald (84).jpg",
+  "Leaf scald/Leaf_scald (86).jpg",
+  "Leaf scald/Leaf_scald (92).jpg",
+  "Sheath Blight/IMG_20231014_172144.jpg",
+  "Sheath Blight/IMG_20231014_172936.jpg",
+  "Sheath Blight/IMG_20231014_173719.jpg",
+  "Sheath Blight/IMG_20231018_142849.jpg",
+  "Sheath Blight/IMG_20231018_143304.jpg",
+  "Sheath Blight/Sheath_Blight (103).jpg",
+  "Sheath Blight/Sheath_Blight (110).jpg",
+  "Sheath Blight/Sheath_Blight (13).jpg",
+  "Sheath Blight/Sheath_Blight (23).jpg",
+  "Sheath Blight/Sheath_Blight (24).jpg",
+  "Sheath Blight/Sheath_Blight (25).jpg",
+  "Sheath Blight/Sheath_Blight (37).jpg",
+  "Sheath Blight/Sheath_Blight (38).jpg",
+  "Sheath Blight/Sheath_Blight (39).jpg"
+ ],
+ "random_split": {
+  "ViT-S/16": {
+   "acc": 0.9134948096885813,
+   "f1": 0.887873269764189
+  }
+ }
 }
