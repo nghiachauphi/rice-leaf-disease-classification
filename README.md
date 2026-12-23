@@ -8,11 +8,15 @@ Cần Python 3.11 trở lên. Trọng số đã có sẵn trong `weights/`, khô
 pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
-Ứng dụng mở tại http://localhost:8501, gồm trang dự đoán (tải ảnh, chụp ảnh hoặc dùng ảnh mẫu, kèm Grad-CAM), trang kết quả và trang dữ liệu.
+Ứng dụng mở tại http://localhost:8501, gồm trang dự đoán (xác suất, độ bất định, độ ổn định, chất lượng ảnh, vùng tổn thương ước tính, so sánh mô hình, Grad-CAM và occlusion, xuất CSV), trang kết quả và trang dữ liệu.
+
+Bản trực tuyến: https://rice-leaf-disease-classification-nhom2.streamlit.app
 
 Đưa lên Streamlit Community Cloud: vào https://share.streamlit.io, chọn repo này, đặt Main file path là `streamlit_app.py` rồi bấm Deploy.
 
 **Giới hạn:** mô hình học từ 120 ảnh nền trắng, không có lớp lá khỏe và sai phần lớn trên ảnh ngoài đồng. Kết quả chỉ để tham khảo.
+
+Cách đọc, làm sạch và tiền xử lý ảnh: [docs/XU_LY_DU_LIEU.md](docs/XU_LY_DU_LIEU.md).
 
 ## Chuẩn bị để huấn luyện lại
 1. Cài thư viện như trên. `requirements.txt` dùng bản PyTorch cho CPU; nếu có GPU, cài PyTorch theo https://pytorch.org.

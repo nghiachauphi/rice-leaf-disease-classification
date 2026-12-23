@@ -9,4 +9,5 @@ matplotlib
 numpy
 pillow
 streamlit>=1.61
+altair
 pandas
