@@ -1,5 +1,3 @@
-# dữ liệu tải từ UCI, xem README
-dataset/
 runs_new/
 runs/*.pt
 

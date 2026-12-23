@@ -20,8 +20,7 @@ Cách đọc, làm sạch và tiền xử lý ảnh: [docs/XU_LY_DU_LIEU.md](doc
 
 ## Chuẩn bị để huấn luyện lại
 1. Cài thư viện như trên. `requirements.txt` dùng bản PyTorch cho CPU; nếu có GPU, cài PyTorch theo https://pytorch.org.
-2. Tải dataset Rice Leaf Diseases: https://doi.org/10.24432/C5R013
-3. Giải nén vào thư mục `dataset/` (đặt cạnh `src/`), gồm 3 thư mục con: `Bacterial leaf blight`, `Brown spot`, `Leaf smut`.
+2. Dữ liệu Rice Leaf Diseases (UCI, 120 ảnh, https://doi.org/10.24432/C5R013) đã có sẵn trong `dataset/`, gồm 3 thư mục con: `Bacterial leaf blight`, `Brown spot`, `Leaf smut`.
 
 ## Huấn luyện và đánh giá (trong thư mục src)
 ```
@@ -40,4 +39,4 @@ Huấn luyện mất khoảng 70 phút trên CPU 2 nhân; máy có GPU sẽ tự
 Kiểm tra trên ảnh ngoài đồng: thêm `--ext <thư mục Rice Disease Dataset>` vào lệnh train.py.
 
 ## Nguồn dữ liệu
-Ảnh trong `samples/` và `results/` lấy từ Rice Leaf Diseases, UCI Machine Learning Repository, https://doi.org/10.24432/C5R013.
+Ảnh trong `dataset/`, `samples/` và `results/` lấy từ Rice Leaf Diseases, UCI Machine Learning Repository, https://doi.org/10.24432/C5R013.
