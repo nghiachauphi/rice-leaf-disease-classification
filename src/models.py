@@ -3,12 +3,15 @@ import glob
 import os
 
 import timm
+import torch
 import torch.nn as nn
 
 TIMM = {"ResNet-50": "resnet50.ra_in1k",
         "EfficientNet-B0": "efficientnet_b0.ra_in1k",
         "ViT-S/16": "vit_relpos_small_patch16_224.sw_in1k"}
 MODELS = ["CNN", *TIMM]
+PARTS = ("ResNet-50", "ViT-S/16")
+ENSEMBLE = " + ".join(PARTS)              # trung bình xác suất của hai mô hình tốt nhất
 
 
 class SimpleCNN(nn.Module):
@@ -26,6 +29,17 @@ class SimpleCNN(nn.Module):
 
     def forward(self, x):
         return self.head(self.features(x))
+
+
+class Ensemble(nn.Module):
+    """Trung bình xác suất của các mô hình. Trả về log xác suất để softmax cho lại đúng trung bình đó."""
+
+    def __init__(self, models):
+        super().__init__()
+        self.models = nn.ModuleList(models)
+
+    def forward(self, x):
+        return torch.stack([m(x).softmax(1) for m in self.models]).mean(0).clamp_min(1e-9).log()
 
 
 def build(name, n_classes=6, weights_dir=None):

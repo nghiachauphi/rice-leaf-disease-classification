@@ -17,13 +17,13 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from analysis import (BLUR, BRIGHT, DARK, SMALL, WHITE_BORDER, entropy, flips, occlusion,  # noqa: E402
+from analysis import (BLUR, BRIGHT, DARK, SMALL, WHITE_BORDER, crop_leaf, entropy, flips, occlusion,  # noqa: E402
                       probs, quality, segment)
 from components import lasso, paste_image  # noqa: E402
 from data import CLASSES, SIZE, resize_rgb  # noqa: E402
 from data import VI as NAMES  # noqa: E402
 from gradcam import gradcam, load, overlay  # noqa: E402
-from models import MODELS  # noqa: E402
+from models import ENSEMBLE, MODELS, PARTS, Ensemble  # noqa: E402
 
 VI = dict(zip(CLASSES, NAMES))
 EN = dict(zip(NAMES, CLASSES))
@@ -76,8 +76,10 @@ def pct(v, digits=1):
 
 
 # ---------- nạp dữ liệu và tính toán ----------
-@st.cache_resource(max_entries=len(MODELS), show_spinner="Đang nạp mô hình...")
+@st.cache_resource(max_entries=len(MODELS) + 1, show_spinner="Đang nạp mô hình...")
 def get_model(name):
+    if name == ENSEMBLE:
+        return Ensemble([get_model(m) for m in PARTS]).eval()
     return load(name, WEIGHTS / f"{slug(name)}.pt")
 
 
@@ -115,6 +117,21 @@ def prepare(raw):
     k = min(1, 720 / img.shape[1], 420 / img.shape[0])      # giới hạn cỡ ảnh xem trước
     view = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if min(img.shape[:2]) * k >= 1 else img
     return dict(view=cv2.cvtColor(view, cv2.COLOR_BGR2RGB), x=resize_rgb(img), q=quality(img))
+
+
+@st.cache_data(max_entries=32, show_spinner=False)
+def crop_input(raw, polygon):
+    return resize_rgb(crop_leaf(cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR), polygon))
+
+
+def lasso_key(raw):
+    return f"lasso-{hashlib.md5(raw).hexdigest()}"
+
+
+def lasso_points(raw):
+    """Vùng đã khoanh, đọc từ trạng thái vì phần dự đoán được vẽ trước tab khoanh lá."""
+    pts = (st.session_state.get(lasso_key(raw)) or {}).get("points") or []
+    return tuple((float(p[0]), float(p[1])) for p in pts if len(p) == 2)
 
 
 @st.cache_data(max_entries=64, show_spinner="Đang phân vùng lá...")
@@ -185,8 +202,8 @@ def tab_segment(raw, d):
     white = d["q"]["white_border"] >= WHITE_BORDER
     a, b = st.columns(2)
     with a:
-        st.markdown("**1. Khoanh quanh lá cần đo**")
-        points = lasso(d["view"], f"lasso-{hashlib.md5(raw).hexdigest()}")
+        st.markdown("**1. Khoanh quanh một lá**")
+        points = lasso(d["view"], lasso_key(raw))
         level = st.slider("Độ nhạy", -10, 10, 0, help="Tăng nếu app bỏ sót vết bệnh, giảm nếu app tô nhầm phần lá xanh.")
     seg = find_lesions(raw, level, tuple(points) or None)
     with b:
@@ -206,9 +223,9 @@ def tab_segment(raw, d):
     return seg
 
 
-def tab_image(d):
+def tab_image(d, x):
     st.dataframe(quality_table(d["q"]), hide_index=True)
-    st.image(d["x"], caption=f"Ảnh đưa vào mô hình ({SIZE}×{SIZE})")
+    st.image(x, caption=f"Ảnh đưa vào mô hình ({SIZE}×{SIZE})")
 
 
 def tab_compare(available, x, metrics):
@@ -244,6 +261,11 @@ def tab_explain(name, available, x, p):
         st.caption(f"Phần trăm là xác suất mỗi mô hình gán cho nhãn {NAMES[k]}.")
         return
     c1, c2 = st.columns(2)
+    if name == ENSEMBLE and view != "Che ảnh (occlusion)":
+        for col, m in zip((c1, c2), PARTS):
+            col.image(explain_cam(m, x, k), caption=f"Grad-CAM của {m}: {pct(float(classify(m, x)[0][k]))}", width="stretch")
+        st.caption("Bản đồ của ViT tính trên lưới 14×14 mảnh ảnh nên chỉ mang tính gần đúng.")
+        return
     c1.image(x, caption="Ảnh đưa vào mô hình", width="stretch")
     if view == "Che ảnh (occlusion)":
         img, drop = explain_occlusion(name, x, k)
@@ -265,9 +287,11 @@ def tab_disease(top):
     st.caption("Thông tin tham khảo chung. Hãy hỏi cán bộ kỹ thuật địa phương trước khi dùng thuốc.")
 
 
-def report(name, d, seg, p, tta, ms, top):
+def report(name, d, seg, p, tta, ms, top, split, roi):
     q, s = d["q"], np.sort(p)[::-1]
-    rows = [("Mô hình", name), ("Dự đoán", top), ("Tên tiếng Anh", EN[top])]
+    rows = [("Mô hình", name), ("Kết luận", "Chưa kết luận được (hai mô hình bất đồng)" if split else top),
+            ("Nhãn có xác suất cao nhất", top), ("Tên tiếng Anh", EN[top]),
+            ("Vùng dự đoán", "Vùng đã khoanh" if roi else "Cả ảnh")]
     rows += [(f"Xác suất {n} - {EN[n]} (%)", num(float(v) * 100, 2)) for n, v in zip(NAMES, p)]
     rows += [("Chênh lệch hạng 1 và 2 (điểm %)", num(float(s[0] - s[1]) * 100, 2)),
              ("Entropy chuẩn hóa", num(entropy(p), 3)),
@@ -286,12 +310,13 @@ def page_predict():
     if not available:
         st.error("Chưa có trọng số trong thư mục weights/. Hãy chạy src/export_weights.py (xem README).")
         return
-    metrics = get_metrics()["models"]
-    best = max(available, key=lambda m: metrics[m]["acc"])
+    data = get_metrics()
+    metrics = {**data["models"], ENSEMBLE: data["ensemble"]}
+    options = ([ENSEMBLE] if set(PARTS) <= set(available) else []) + available
     left, mid, right = st.columns([3, 3.4, 6.6])
     with left:
         st.title("Phân loại bệnh trên lá lúa")
-        name = st.selectbox("Mô hình", available, index=available.index(best), label_visibility="collapsed",
+        name = st.selectbox("Mô hình", options, label_visibility="collapsed",
                             format_func=lambda m: f"{m} (5-fold: {pct(metrics[m]['acc'])})")
         raw, preview = choose_image()
     if raw is None:
@@ -308,8 +333,15 @@ def page_predict():
         return
     if preview:
         left.container(key="preview").image(d["view"], width="stretch")
+    points = lasso_points(raw)
+    roi = bool(points) and left.toggle("Chỉ dự đoán vùng đã khoanh", value=True, key="use-roi",
+                                       help="Nên bật khi ảnh có nhiều lá. Nếu ảnh chỉ có một lá, hãy tắt: khi thử trên ảnh kiểm tra, "
+                                            "cắt theo lá không làm kết quả tốt hơn.")
+    x = crop_input(raw, points) if roi else d["x"]
 
-    p, tta, ms = classify(name, d["x"])
+    p, tta, ms = classify(name, x)
+    each = {m: classify(m, x)[0] for m in PARTS} if name == ENSEMBLE else {}
+    split = len({int(q.argmax()) for q in each.values()}) > 1
     k = int(p.argmax())
     top, order, conf = NAMES[k], p.argsort()[::-1], float(p.max())
     unusual = d["q"]["white_border"] >= WHITE_BORDER
@@ -319,12 +351,21 @@ def page_predict():
         badge = (":orange-badge[:material/warning: Ảnh khác dữ liệu huấn luyện]" if unusual else
                  ":orange-badge[:material/help: Chưa chắc chắn]" if conf < 0.6 or same < len(tta) or prec < 0.6 else
                  ":green-badge[:material/check: Dự đoán ổn định]")
-        st.markdown(f"### {top}\n**{EN[top]}** {badge}")
+        if split:
+            st.markdown("### Chưa kết luận được\n:orange-badge[:material/call_split: Hai mô hình bất đồng]")
+        else:
+            st.markdown(f"### {top}\n**{EN[top]}** {badge}")
         for i in order:
             st.progress(float(np.clip(p[i], 0, 1)), text=f"{NAMES[i]} ({CLASSES[i]}): **{pct(float(p[i]))}**")
         label, ok, n = reliability(name, conf)
         tip = f"Trong 5-fold cross-validation, {name} đúng {ok}/{n} ảnh có xác suất {label}."
-        if unusual:
+        if split:
+            r = data["ensemble"]["disagree"]
+            st.markdown(":small[:orange[:material/warning: " + "; ".join(
+                f"{m} chọn **{NAMES[int(q.argmax())]}** ({pct(float(q.max()), 0)})" for m, q in each.items())
+                + ". Hãy khoanh một lá hoặc chụp gần hơn.]]",
+                help=f"Trong 5-fold cross-validation, khi hai mô hình bất đồng, kết quả gộp chỉ đúng {r['correct']}/{r['n']} ảnh.")
+        elif unusual:
             st.markdown(":small[:orange[:material/warning: Ảnh có nền trắng, trong khi mô hình chỉ học từ ảnh ngoài ruộng. "
                         "Kết quả có thể không đáng tin cậy.]]")
         elif prec < 0.6:
@@ -345,14 +386,14 @@ def page_predict():
         with t0:
             seg = tab_segment(raw, d)
         with t1:
-            tab_image(d)
+            tab_image(d, x)
         with t2:
-            tab_compare(available, d["x"], metrics)
+            tab_compare(available, x, metrics)
         with t3:
-            tab_explain(name, available, d["x"], p)
+            tab_explain(name, available, x, p)
         with t4:
             tab_disease(top)
-    mid.download_button("Tải báo cáo (CSV)", report(name, d, seg, p, tta, ms, top), "phan_tich_la_lua.csv", "text/csv",
+    mid.download_button("Tải báo cáo (CSV)", report(name, d, seg, p, tta, ms, top, split, roi), "phan_tich_la_lua.csv", "text/csv",
                         icon=":material/download:", on_click="ignore", width="stretch")
     left.caption("Mô hình chỉ biết 6 nhãn nên ảnh khác vẫn bị gán vào một nhãn. Kết quả chỉ để tham khảo, "
                  "không thay cho chẩn đoán của cán bộ kỹ thuật.")
@@ -423,6 +464,11 @@ def page_results():
             for pair, r in data["mcnemar"].items()]), hide_index=True)
         st.caption("p-value chưa hiệu chỉnh cho 6 phép so sánh và giả định các ảnh độc lập. "
                    "Khoảng tin cậy của accuracy tính bằng bootstrap theo nhóm ảnh.")
+        e = data["ensemble"]
+        g, h = e["agree"], e["disagree"]
+        st.markdown(f"**Gộp {ENSEMBLE}** (trung bình xác suất): accuracy {pct(e['acc'])}, macro F1 {pct(e['f1'])}, so với ResNet-50 "
+                    f"p = {num(e['p_vs_first'], 3)}. Hai mô hình đồng ý ở {g['n']} ảnh, đúng {pct(g['correct'] / g['n'])}; "
+                    f"bất đồng ở {h['n']} ảnh, chỉ đúng {pct(h['correct'] / h['n'])}.")
     with t2:
         a, c = st.columns(2, gap="large")
         m = a.selectbox("Mô hình", names, index=names.index(best), key="class-model", label_visibility="collapsed")
@@ -498,7 +544,8 @@ CSS = """<style>
 [data-testid=stImage] img{max-height:42vh;object-fit:contain}
 .st-key-preview [data-testid=stImage] img{max-height:28vh}
 [data-testid=stMetricValue]{font-size:1.15rem}
-[data-testid=stMetric]{height:auto;padding-top:.4rem;padding-bottom:.4rem}
+[data-testid=stMetric]{height:auto;padding-top:.15rem;padding-bottom:.15rem}
+.block-container [data-testid=stProgress]{margin-bottom:-.15rem}
 [data-testid=stProgress] p{font-size:.82rem}
 [data-testid=stFileUploaderDropzone]{padding:.4rem;min-height:0}
 [data-testid=stFileUploaderDropzoneInstructions]{display:none}

@@ -68,6 +68,21 @@ def leaf_mask(s, white):
     return _fill(_largest(cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))))
 
 
+def crop_leaf(img, polygon, aspect=0.5, pad=0.08):
+    """Cắt hộp bao vùng khoanh, chừa thêm nền để cạnh ngắn ít nhất bằng aspect lần cạnh dài.
+
+    Cắt quá sát một lá dài sẽ bị bóp méo khi đưa về ảnh vuông 224x224.
+    """
+    H, W = img.shape[:2]
+    p = np.array(polygon) * (W, H)
+    (x0, y0), (x1, y1) = p.min(0), p.max(0)
+    w, h = (x1 - x0) * (1 + 2 * pad), (y1 - y0) * (1 + 2 * pad)
+    w, h = max(w, h * aspect), max(h, w * aspect)
+    w, h = int(min(max(w, 2), W)), int(min(max(h, 2), H))
+    x, y = int(np.clip((x0 + x1 - w) / 2, 0, W - w)), int(np.clip((y0 + y1 - h) / 2, 0, H - h))
+    return img[y:y + h, x:x + w]
+
+
 def segment(img, sensitivity=0, polygon=None):
     """Phân vùng phiến lá theo màu: còn xanh, vàng úa, hoại tử (nâu hoặc xám trắng).
 

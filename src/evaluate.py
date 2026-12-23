@@ -17,7 +17,7 @@ from scipy.stats import binomtest
 from sklearn.metrics import accuracy_score, confusion_matrix, precision_recall_fscore_support, roc_auc_score
 
 from data import CLASSES, FOLDS, VI, read_splits
-from models import MODELS
+from models import ENSEMBLE, MODELS, PARTS
 
 COLORS = dict(zip(MODELS, ["#8a8a8a", "#2f6db3", "#2e7d32", "#c77700"]))
 K = len(CLASSES)
@@ -88,6 +88,22 @@ def main():
             mc[f"{m1} vs {m2}"] = dict(only_first=b, only_second=c, p=binomtest(b, b + c).pvalue if b + c else 1.0)
     out = dict(n=n, groups=int(group.max() + 1), counts=np.bincount(y).tolist(), models=res, mcnemar=mc,
                wrong_by_all_pretrained=[paths[i] for i in range(n) if all(prob[m][i].argmax() != y[i] for m in MODELS[1:])])
+    # gộp hai mô hình tốt nhất, và mức đáng tin khi chúng đồng ý hoặc bất đồng
+    P = np.mean([prob[m] for m in PARTS], 0)
+    pred, picks = P.argmax(1), np.array([prob[m].argmax(1) for m in PARTS])
+    ok, same = pred == y, picks[0] == picks[1]
+    pc = precision_recall_fscore_support(y, pred, labels=range(K), zero_division=0)
+    ma = precision_recall_fscore_support(y, pred, average="macro", zero_division=0)
+    b, c = [int((ok & (picks[0] != y)).sum()), int((~ok & (picks[0] == y)).sum())]
+    out["ensemble"] = dict(
+        acc=ok.mean(), ci=cluster_ci(ok, group), correct=int(ok.sum()), precision=ma[0], recall=ma[1], f1=ma[2],
+        auc=np.mean([roc_auc_score(y[i], P[i] / P[i].sum(1, keepdims=True), multi_class="ovr")
+                     for i in (r["test_idx"] for r in load_runs(a.runs, PARTS[0]))]),
+        per_class=dict(precision=pc[0].tolist(), recall=pc[1].tolist(), f1=pc[2].tolist()),
+        params=sum(res[m]["params"] for m in PARTS), p_vs_first=binomtest(b, b + c).pvalue,
+        agree=dict(n=int(same.sum()), correct=int(ok[same].sum())),
+        disagree=dict(n=int((~same).sum()), correct=int(ok[~same].sum()), either=int((picks == y).any(0)[~same].sum())))
+    prob[ENSEMBLE] = P
     if a.random:
         out["random_split"] = {}
         for m in MODELS:
@@ -99,9 +115,9 @@ def main():
         json.dump(out, f, indent=1, ensure_ascii=False)
     with open(os.path.join(a.out, "predictions.csv"), "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
-        w.writerow(["image", "true"] + MODELS)
+        w.writerow(["image", "true"] + MODELS + [ENSEMBLE])
         for i in range(n):
-            w.writerow([paths[i], CLASSES[y[i]]] + [f"{CLASSES[prob[m][i].argmax()]} ({prob[m][i].max():.2f})" for m in MODELS])
+            w.writerow([paths[i], CLASSES[y[i]]] + [f"{CLASSES[prob[m][i].argmax()]} ({prob[m][i].max():.2f})" for m in MODELS + [ENSEMBLE]])
 
     fig, ax = plt.subplots(2, 2, figsize=(11, 10))
     for k, m in enumerate(MODELS):
