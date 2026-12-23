@@ -11,9 +11,9 @@ _CSS = """
 button{font:inherit;padding:.45rem .9rem;border:1px solid var(--st-border-color,#ccc);border-radius:.5rem;
  background:var(--st-background-color,#fff);color:var(--st-text-color,#222);cursor:pointer}
 button:hover,button:focus-visible{border-color:var(--st-primary-color,#2e7d32);color:var(--st-primary-color,#2e7d32)}
-.box{border:1px dashed var(--st-border-color,#bbb);border-radius:.5rem;padding:.7rem .9rem;display:flex;gap:.8rem;
+.box{border:1px dashed var(--st-border-color,#bbb);border-radius:.5rem;padding:.4rem .5rem;display:flex;gap:.3rem .6rem;
  align-items:center;flex-wrap:wrap;color:var(--st-text-color,#222);font-family:var(--st-font,sans-serif);font-size:.9rem}
-canvas{max-width:100%;display:block;border-radius:.5rem;cursor:crosshair;touch-action:none}
+canvas{max-width:100%;max-height:42vh;display:block;border-radius:.5rem;cursor:crosshair;touch-action:none}
 .bar{margin-top:.5rem}
 """
 
@@ -30,7 +30,7 @@ export default function({parentElement, setTriggerValue}) {
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       g.drawImage(img, 0, 0, c.width, c.height);
       setTriggerValue('image', c.toDataURL('image/jpeg', 0.95));
-      msg.textContent = 'Đã dán ảnh. Dán ảnh khác để thay thế.';
+      msg.textContent = 'Đã dán ảnh.';
     } catch (e) { msg.textContent = 'Không đọc được ảnh vừa dán.'; }
   };
   const onPaste = (e) => {
@@ -76,7 +76,7 @@ export default function({parentElement, setStateValue, data}) {
 _paste = st.components.v2.component(
     "paste_image", css=_CSS, js=_PASTE_JS,
     html='<div class="box"><button type="button">Dán ảnh</button><span class="msg" role="status">'
-         'Sao chép ảnh ở bất kỳ đâu rồi nhấn Ctrl+V tại trang này.</span></div>')
+         'hoặc nhấn Ctrl+V tại trang này</span></div>')
 _lasso = st.components.v2.component(
     "leaf_lasso", css=_CSS, js=_LASSO_JS,
     html='<canvas aria-label="Khoanh vùng lá"></canvas><div class="bar"><button type="button">Xóa vùng khoanh</button></div>')

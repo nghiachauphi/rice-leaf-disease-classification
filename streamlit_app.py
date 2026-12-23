@@ -151,18 +151,21 @@ def keep_upload():
 
 
 def choose_image():
-    source = st.segmented_control("Nguồn ảnh", ["Tải lên hoặc dán", "Chụp ảnh", "Ảnh mẫu"], default="Tải lên hoặc dán")
+    """Trả về (byte ảnh, có cần hiện ảnh xem trước không)."""
+    source = st.segmented_control("Nguồn ảnh", ["Tải lên / dán", "Chụp ảnh", "Ảnh mẫu"], default="Tải lên / dán",
+                                  label_visibility="collapsed", width="stretch")
     if source == "Ảnh mẫu":
         samples = sorted(SAMPLES.glob("*.jpg"), key=lambda p: CLASSES.index(p.stem))
-        return st.selectbox("Ảnh mẫu", samples, format_func=lambda p: f"{VI[p.stem]} ({p.stem})").read_bytes()
+        return st.selectbox("Ảnh mẫu", samples, format_func=lambda p: f"{VI[p.stem]} ({p.stem})",
+                            label_visibility="collapsed").read_bytes(), True
     if source == "Chụp ảnh":
-        f = st.camera_input("Chụp một lá lúa, để lá chiếm phần lớn khung hình")
-        return f.getvalue() if f else None
-    st.file_uploader("Ảnh lá lúa", type=["jpg", "jpeg", "png"], key="upload", on_change=keep_upload)
+        f = st.camera_input("Chụp một lá lúa", label_visibility="collapsed")
+        return (f.getvalue() if f else None), False
+    st.file_uploader("Ảnh lá lúa", type=["jpg", "jpeg", "png"], key="upload", on_change=keep_upload, label_visibility="collapsed")
     pasted = paste_image("paste")
     if pasted:                                  # ảnh dán sau cùng thay cho ảnh đã tải lên
         st.session_state["raw"] = pasted
-    return st.session_state.get("raw")
+    return st.session_state.get("raw"), True
 
 
 def quality_table(q):
@@ -180,7 +183,7 @@ def quality_table(q):
 def tab_segment(raw, d):
     st.caption("Phân vùng theo màu: :blue[viền xanh dương] là phiến lá, :orange[vàng] là phần úa vàng, :red[đỏ] là phần hoại tử.")
     white = d["q"]["white_border"] >= WHITE_BORDER
-    a, b = st.columns(2, gap="large")
+    a, b = st.columns(2)
     with a:
         st.markdown("**1. Khoanh quanh lá cần đo**")
         points = lasso(d["view"], f"lasso-{hashlib.md5(raw).hexdigest()}")
@@ -198,33 +201,33 @@ def tab_segment(raw, d):
         for col, (label, value) in zip(st.columns(3), [("Hoại tử", pct(seg["dead"])), ("Úa vàng", pct(seg["yellow"])),
                                                        ("Còn xanh", pct(max(0, 1 - seg["dead"] - seg["yellow"])))]):
             col.metric(label, value, border=True)
-        st.caption(f"{seg['spots']} vết hoại tử. Tỷ lệ tính trên diện tích "
-                   + ("vùng khoanh" if points and not white else "phiến lá")
-                   + ". Đây là ước tính bằng ngưỡng màu, không phải do mô hình học sâu, và chưa được đối chiếu với đo thủ công.")
+        st.caption(f"{seg['spots']} vết hoại tử, tính trên " + ("vùng khoanh" if points and not white else "phiến lá")
+                   + ". Ước tính bằng ngưỡng màu, chưa đối chiếu với đo thủ công.")
     return seg
 
 
 def tab_image(d):
-    a, b = st.columns([1, 2], gap="large")
-    a.image(d["x"], caption=f"Ảnh đưa vào mô hình ({SIZE}×{SIZE})", width="stretch")
-    b.dataframe(quality_table(d["q"]), hide_index=True)
+    st.dataframe(quality_table(d["q"]), hide_index=True)
+    st.image(d["x"], caption=f"Ảnh đưa vào mô hình ({SIZE}×{SIZE})")
 
 
 def tab_compare(available, x, metrics):
     st.caption("Chạy cùng một ảnh qua các mô hình. Kết quả đáng tin hơn khi các mô hình đồng ý với nhau.")
     if not st.toggle("Chạy tất cả mô hình", value=False, help="Lần đầu cần thêm vài giây để nạp mô hình."):
         return
-    rows, votes = [], []
+    rows, votes, table = [], [], {"Nhãn": NAMES}
     for m in available:
         p, _, ms = classify(m, x)
         votes.append(NAMES[int(p.argmax())])
-        rows.append({"Mô hình": m, "Dự đoán": f"{votes[-1]} ({EN[votes[-1]]})", **{n: float(v) * 100 for n, v in zip(NAMES, p)},
-                     "Thời gian (ms)": round(ms), "Accuracy 5-fold": metrics[m]["acc"] * 100})
+        table[m] = p.astype(float) * 100
+        rows.append({"Mô hình": m, "Dự đoán": f"{votes[-1]} ({EN[votes[-1]]})", "Thời gian (ms)": round(ms),
+                     "Accuracy 5-fold": metrics[m]["acc"] * 100})
     top = max(NAMES, key=votes.count)
-    st.metric("Đồng thuận", f"{votes.count(top)}/{len(votes)} mô hình", f"{top} ({EN[top]})", delta_color="off", delta_arrow="off")
-    bar = {n: st.column_config.ProgressColumn(n, format="%.1f%%", min_value=0, max_value=100) for n in NAMES}
+    st.markdown(f"**Đồng thuận: {votes.count(top)}/{len(votes)} mô hình** chọn {top} ({EN[top]})")
     st.dataframe(pd.DataFrame(rows), hide_index=True,
-                 column_config={**bar, "Accuracy 5-fold": st.column_config.NumberColumn(format="%.1f%%")})
+                 column_config={"Accuracy 5-fold": st.column_config.NumberColumn(format="%.1f%%")})
+    st.dataframe(pd.DataFrame(table), hide_index=True, column_config={
+        m: st.column_config.ProgressColumn(m, format="%.1f%%", min_value=0, max_value=100, width=110) for m in available}, row_height=30)
 
 
 def tab_explain(name, available, x, p):
@@ -232,17 +235,21 @@ def tab_explain(name, available, x, p):
     order = [int(i) for i in p.argsort()[::-1]]
     k = st.selectbox("Giải thích cho nhãn", order, format_func=lambda i: f"{NAMES[i]} ({EN[NAMES[i]]}): {pct(float(p[i]))}",
                      help="Mặc định là nhãn được dự đoán. Chọn nhãn khác để xem mô hình dựa vào đâu khi nghĩ đến nhãn đó.")
-    c1, c2, c3 = st.columns(3)
-    c1.image(x, caption="Ảnh đưa vào mô hình", width="stretch")
-    c2.image(explain_cam(name, x, k), caption=f"Grad-CAM của {name}", width="stretch")
-    with c3:
-        if st.toggle("Bản đồ che ảnh (occlusion)", key="occ", help="Che từng ô 32×32 và đo xác suất giảm bao nhiêu."):
-            img, drop = explain_occlusion(name, x, k)
-            st.image(img, caption=f"Che ô quan trọng nhất làm xác suất giảm {num(drop * 100)} điểm %", width="stretch")
-    if st.toggle("So sánh Grad-CAM của các mô hình", key="cam-all", help="Lần đầu cần thêm vài giây để nạp mô hình."):
+    view = st.segmented_control("Cách xem", ["Mô hình đang chọn", "So sánh các mô hình", "Che ảnh (occlusion)"],
+                                default="Mô hình đang chọn", key="cam-view", label_visibility="collapsed")
+    if view == "So sánh các mô hình":
         for col, m in zip(st.columns(len(available)), available):
             q = float(classify(m, x)[0][k])
-            col.image(explain_cam(m, x, k), caption=f"{m}: {NAMES[k]} {pct(q)}", width="stretch")
+            col.image(explain_cam(m, x, k), caption=f"{m}: {pct(q)}", width="stretch")
+        st.caption(f"Phần trăm là xác suất mỗi mô hình gán cho nhãn {NAMES[k]}.")
+        return
+    c1, c2 = st.columns(2)
+    c1.image(x, caption="Ảnh đưa vào mô hình", width="stretch")
+    if view == "Che ảnh (occlusion)":
+        img, drop = explain_occlusion(name, x, k)
+        c2.image(img, caption=f"Che ô quan trọng nhất làm xác suất giảm {num(drop * 100)} điểm %", width="stretch")
+        return
+    c2.image(explain_cam(name, x, k), caption=f"Grad-CAM của {name}", width="stretch")
     if name == "EfficientNet-B0":
         st.caption("Khi thử trên 6 ảnh mẫu, che vùng đỏ của EfficientNet-B0 không làm xác suất giảm nhiều hơn che ngẫu nhiên, "
                    "nên bản đồ của mô hình này kém tin cậy hơn ba mô hình còn lại.")
@@ -251,12 +258,10 @@ def tab_explain(name, available, x, p):
 
 
 def tab_disease(top):
-    for col, n in zip([c for _ in range(2) for c in st.columns(3)], NAMES):
-        with col.container(border=True, height="stretch"):
-            st.markdown(f"**{n}** ({EN[n]})" + (" :green-badge[Dự đoán]" if n == top else ""))
-            i = INFO[n]
-            st.markdown(f"**Tác nhân:** {i['cause']}\n\n**Dấu hiệu:** {i['signs']}\n\n"
-                        f"**Điều kiện thuận lợi:** {i['risk']}\n\n**Phòng trừ chung:** {i['care']}")
+    n = st.selectbox("Nhãn", NAMES, index=NAMES.index(top), format_func=lambda n: f"{n} ({EN[n]})" + (" – dự đoán" if n == top else ""))
+    i = INFO[n]
+    st.markdown(f"**Tác nhân:** {i['cause']}\n\n**Dấu hiệu:** {i['signs']}\n\n"
+                f"**Điều kiện thuận lợi:** {i['risk']}\n\n**Phòng trừ chung:** {i['care']}")
     st.caption("Thông tin tham khảo chung. Hãy hỏi cán bộ kỹ thuật địa phương trước khi dùng thuốc.")
 
 
@@ -277,81 +282,80 @@ def report(name, d, seg, p, tta, ms, top):
 
 
 def page_predict():
-    st.title("Phân loại bệnh trên lá lúa")
-    st.caption("Nhận dạng 5 bệnh (bạc lá, đốm nâu, đạo ôn, cháy bìa lá, khô vằn) và lá khỏe từ ảnh lá lúa.")
     available = [m for m in MODELS if (WEIGHTS / f"{slug(m)}.pt").exists()]
     if not available:
         st.error("Chưa có trọng số trong thư mục weights/. Hãy chạy src/export_weights.py (xem README).")
         return
     metrics = get_metrics()["models"]
     best = max(available, key=lambda m: metrics[m]["acc"])
-    with st.sidebar:
-        name = st.selectbox("Mô hình", available, index=available.index(best),
-                            format_func=lambda m: f"{m} (5-fold: {pct(metrics[m]['acc'])})")
-        r = metrics[name]
-        st.caption(f"{num(r['params'] / 1e6, 2)} triệu tham số · Macro F1 {pct(r['f1'])} · AUC {num(r['auc'], 3)}")
-
-    left, right = st.columns([5, 6], gap="large")
+    left, mid, right = st.columns([3, 3.4, 6.6])
     with left:
-        raw = choose_image()
+        st.title("Phân loại bệnh trên lá lúa")
+        name = st.selectbox("Mô hình", available, index=available.index(best), label_visibility="collapsed",
+                            format_func=lambda m: f"{m} (5-fold: {pct(metrics[m]['acc'])})")
+        raw, preview = choose_image()
     if raw is None:
-        right.info("Tải lên, dán (Ctrl+V) hoặc chụp một ảnh để bắt đầu. Kết quả tốt nhất khi một lá chiếm phần lớn khung hình, đủ nét và đủ sáng. Chưa có ảnh? Chọn **Ảnh mẫu**.")
+        with mid.container(border=True):
+            st.markdown("**Bắt đầu**\n\nTải lên, dán (Ctrl+V) hoặc chụp một ảnh. Chưa có ảnh? Chọn **Ảnh mẫu**.\n\n"
+                        "Kết quả tốt nhất khi một lá chiếm phần lớn khung hình, đủ nét và đủ sáng.")
+        with right.container(border=True):
+            st.markdown("**Nhận dạng 6 nhãn**\n\n" + "\n".join(f"- {n} ({EN[n]})" for n in NAMES))
+            st.caption("Kết quả chỉ để tham khảo, không thay cho chẩn đoán của cán bộ kỹ thuật.")
         return
     d = prepare(raw)
     if d is None:
-        st.error("Không đọc được ảnh. Hãy thử file JPG hoặc PNG khác.")
+        mid.error("Không đọc được ảnh. Hãy thử file JPG hoặc PNG khác.")
         return
-    left.image(d["view"], caption="Ảnh gốc")
+    if preview:
+        left.container(key="preview").image(d["view"], width="stretch")
 
     p, tta, ms = classify(name, d["x"])
     k = int(p.argmax())
     top, order, conf = NAMES[k], p.argsort()[::-1], float(p.max())
     unusual = d["q"]["white_border"] >= WHITE_BORDER
     same = int((tta.argmax(1) == k).sum())
-    with right.container(border=True):
-        st.markdown("Kết quả dự đoán")
+    prec = metrics[name]["per_class"]["precision"][k]
+    with mid.container(border=True):
         badge = (":orange-badge[:material/warning: Ảnh khác dữ liệu huấn luyện]" if unusual else
-                 ":orange-badge[:material/help: Chưa chắc chắn]" if conf < 0.6 or same < len(tta)
-                 or metrics[name]["per_class"]["precision"][k] < 0.6 else
+                 ":orange-badge[:material/help: Chưa chắc chắn]" if conf < 0.6 or same < len(tta) or prec < 0.6 else
                  ":green-badge[:material/check: Dự đoán ổn định]")
-        st.markdown(f"## {top}\n#### {EN[top]}\n{badge}")
+        st.markdown(f"### {top}\n**{EN[top]}** {badge}")
         for i in order:
             st.progress(float(np.clip(p[i], 0, 1)), text=f"{NAMES[i]} ({CLASSES[i]}): **{pct(float(p[i]))}**")
+        label, ok, n = reliability(name, conf)
+        tip = f"Trong 5-fold cross-validation, {name} đúng {ok}/{n} ảnh có xác suất {label}."
         if unusual:
-            st.warning("Ảnh có nền trắng, trong khi mô hình chỉ học từ ảnh chụp ngoài ruộng. Kết quả có thể không đáng tin cậy.")
+            st.markdown(":small[:orange[:material/warning: Ảnh có nền trắng, trong khi mô hình chỉ học từ ảnh ngoài ruộng. "
+                        "Kết quả có thể không đáng tin cậy.]]")
+        elif prec < 0.6:
+            st.markdown(f":small[:orange[:material/warning: Nên thận trọng: khi {name} đoán {top}, kết quả chỉ đúng "
+                        f"{pct(prec, 0)} số lần trong cross-validation.]]", help=tip)
         else:
-            prec = metrics[name]["per_class"]["precision"][k]
-            if prec < 0.6:
-                st.warning(f"Nên thận trọng: khi {name} đoán **{top}**, kết quả chỉ đúng {pct(prec, 0)} số lần "
-                           "trong cross-validation.")
-            label, ok, n = reliability(name, conf)
-            st.caption(f"Trong 5-fold cross-validation, {name} đúng {ok}/{n} ảnh có xác suất {label}.")
+            st.markdown(f":small[{tip}]")
+        a, b = st.columns(2)
+        a.metric("Chênh hạng 1–2", f"{num(float(p[order[0]] - p[order[1]]) * 100)} điểm",
+                 help="Chênh lệch xác suất giữa hai nhãn cao nhất. Càng nhỏ thì mô hình càng phân vân.")
+        b.metric("Entropy", num(entropy(p), 2), help="Độ bất định. 0: chắc chắn hoàn toàn. 1: mọi nhãn có xác suất ngang nhau.")
+        a.metric("Ổn định khi lật", f"{same}/{len(tta)}",
+                 help="Số bản (ảnh gốc, lật ngang, lật dọc, lật cả hai) cho cùng dự đoán.")
+        b.metric("Thời gian", f"{num(ms, 0)} ms", help="Thời gian suy luận cho một ảnh.")
 
-    cols = st.columns(4)
-    cols[0].metric("Xác suất cao nhất", pct(conf), border=True)
-    cols[1].metric("Chênh lệch hạng 1 và 2", f"{num(float(p[order[0]] - p[order[1]]) * 100)} điểm", border=True,
-                   help="Càng nhỏ thì mô hình càng phân vân giữa hai nhãn.")
-    cols[2].metric("Độ bất định (entropy)", num(entropy(p), 2), border=True,
-                   help="0: chắc chắn hoàn toàn. 1: mọi nhãn có xác suất ngang nhau.")
-    cols[3].metric("Ổn định khi lật ảnh", f"{same}/{len(tta)}", border=True,
-                   help="Số bản (ảnh gốc, lật ngang, lật dọc, lật cả hai) cho cùng dự đoán.")
-
-    t0, t3, t2, t1, t4 = st.tabs(["Phân vùng tổn thương", "Grad-CAM", "So sánh mô hình", "Chất lượng ảnh", "Thông tin bệnh"])
-    with t0:
-        seg = tab_segment(raw, d)
-    with t1:
-        tab_image(d)
-    with t2:
-        tab_compare(available, d["x"], metrics)
-    with t3:
-        tab_explain(name, available, d["x"], p)
-    with t4:
-        tab_disease(top)
-
-    st.download_button("Tải báo cáo phân tích (CSV)", report(name, d, seg, p, tta, ms, top),
-                       "phan_tich_la_lua.csv", "text/csv", icon=":material/download:", on_click="ignore")
-    st.caption(f"Thời gian suy luận: {num(ms, 0)} ms. Mô hình chỉ biết 6 nhãn, nên ảnh bệnh khác hoặc ảnh không phải "
-               "lá lúa vẫn được gán vào một trong sáu nhãn. Kết quả chỉ để tham khảo, không thay cho chẩn đoán của cán bộ kỹ thuật.")
+    with right:
+        t0, t3, t2, t1, t4 = st.tabs(["Phân vùng tổn thương", "Grad-CAM", "So sánh mô hình", "Chất lượng ảnh", "Thông tin bệnh"])
+        with t0:
+            seg = tab_segment(raw, d)
+        with t1:
+            tab_image(d)
+        with t2:
+            tab_compare(available, d["x"], metrics)
+        with t3:
+            tab_explain(name, available, d["x"], p)
+        with t4:
+            tab_disease(top)
+    mid.download_button("Tải báo cáo (CSV)", report(name, d, seg, p, tta, ms, top), "phan_tich_la_lua.csv", "text/csv",
+                        icon=":material/download:", on_click="ignore", width="stretch")
+    left.caption("Mô hình chỉ biết 6 nhãn nên ảnh khác vẫn bị gán vào một nhãn. Kết quả chỉ để tham khảo, "
+                 "không thay cho chẩn đoán của cán bộ kỹ thuật.")
 
 
 # ---------- trang kết quả ----------
@@ -367,7 +371,7 @@ def chart_accuracy(models):
     base = alt.Chart(df)
     return (base.mark_rule(strokeWidth=2, color=GREEN, opacity=0.5).encode(y=y, x=alt.X("lo:Q", title=title, scale=scale), x2="hi:Q", tooltip=tip)
             + base.mark_circle(size=130, color=GREEN, opacity=1).encode(y=y, x=x, tooltip=tip)
-            + base.mark_text(dy=-14, fontSize=13, color="#6b7280").encode(y=y, x=x, text="text")).properties(height=230)
+            + base.mark_text(dy=-14, fontSize=13, color="#6b7280").encode(y=y, x=x, text="text")).properties(height=200)
 
 
 def chart_confusion(cm):
@@ -380,7 +384,7 @@ def chart_confusion(cm):
     return (base.mark_rect(cornerRadius=4, stroke="white", strokeWidth=2).encode(
                 color=alt.Color("share:Q", scale=alt.Scale(range=["#edf5ee", "#1b5e20"], domain=[0, 1]), legend=None))
             + base.mark_text(fontSize=15).encode(
-                text="n:Q", color=alt.condition("datum.share > 0.5", alt.value("white"), alt.value("#1f2a1f")))).properties(height=380)
+                text="n:Q", color=alt.condition("datum.share > 0.5", alt.value("white"), alt.value("#1f2a1f")))).properties(height=270)
 
 
 def show(file, caption=None):
@@ -399,9 +403,10 @@ def page_results():
     b = models[best]
     for col, (label, value) in zip(st.columns(4), [("Mô hình tốt nhất", best), ("Accuracy", pct(b["acc"])),
                                                    ("Macro F1", pct(b["f1"])), ("AUC", num(b["auc"], 3))]):
-        col.metric(label, value, border=True)
+        col.metric(label, value)
 
-    t1, t2, t3, t4, t5 = st.tabs(["So sánh mô hình", "Theo từng bệnh", "Huấn luyện", "Phân tích lỗi", "Cách chia dữ liệu"])
+    t1, t6, t2, t3, t4, t7, t5 = st.tabs(["So sánh mô hình", "Kiểm định", "Theo từng bệnh", "Huấn luyện", "Phân tích lỗi",
+                                            "Ảnh sai và Grad-CAM", "Cách chia dữ liệu"])
     with t1:
         st.altair_chart(chart_accuracy(models), width="stretch")
         st.dataframe(pd.DataFrame([{
@@ -410,56 +415,66 @@ def page_results():
             "Macro F1": pct(r["f1"]), "AUC": num(r["auc"], 3), "Tham số (triệu)": num(r["params"] / 1e6, 2),
             "Huấn luyện (giây/vòng)": num(r["train_s"], 0)}
             for m, r in models.items()]), hide_index=True)
+    with t6:
         st.markdown("**Kiểm định McNemar giữa từng cặp mô hình**")
         st.dataframe(pd.DataFrame([{
             "Cặp mô hình": pair, "Chỉ mô hình đầu đúng": r["only_first"], "Chỉ mô hình sau đúng": r["only_second"],
-            "p-value": num(r["p"], 4), "Khác biệt ở mức 5%": "Có" if r["p"] < 0.05 else "Không"}
+            "p-value": num(r["p"], 4) if r["p"] >= 1e-4 else "< 0,0001", "Khác biệt ở mức 5%": "Có" if r["p"] < 0.05 else "Không"}
             for pair, r in data["mcnemar"].items()]), hide_index=True)
         st.caption("p-value chưa hiệu chỉnh cho 6 phép so sánh và giả định các ảnh độc lập. "
                    "Khoảng tin cậy của accuracy tính bằng bootstrap theo nhóm ảnh.")
     with t2:
-        m = st.selectbox("Mô hình", names, index=names.index(best), key="class-model")
         a, c = st.columns(2, gap="large")
+        m = a.selectbox("Mô hình", names, index=names.index(best), key="class-model", label_visibility="collapsed")
+        f1_all = c.toggle("Xem F1 của cả 4 mô hình")
         a.markdown("**Confusion matrix (số ảnh)**")
         a.altair_chart(chart_confusion(models[m]["cm"]), width="stretch")
         pc = models[m]["per_class"]
-        c.markdown("**Chỉ số theo bệnh**")
-        c.dataframe(pd.DataFrame({"Bệnh": NAMES, "Precision": [pct(v) for v in pc["precision"]],
-                                  "Recall": [pct(v) for v in pc["recall"]], "F1": [pct(v) for v in pc["f1"]]}), hide_index=True)
-        st.markdown("**F1 của cả 4 mô hình**")
-        show("f1.png")
+        with c:
+            if f1_all:
+                show("f1.png", "F1 theo bệnh của cả 4 mô hình")
+            else:
+                st.markdown("**Chỉ số theo bệnh**")
+                st.dataframe(pd.DataFrame({"Bệnh": NAMES, "Precision": [pct(v) for v in pc["precision"]],
+                                           "Recall": [pct(v) for v in pc["recall"]], "F1": [pct(v) for v in pc["f1"]]}), hide_index=True)
     with t3:
         show("curves.png", "Trung bình 5 vòng trên tập validation")
     with t4:
         df = get_predictions()
         a, c = st.columns([2, 1], vertical_alignment="bottom")
-        m = a.selectbox("Mô hình", names, index=names.index(best), key="error-model")
+        m = a.selectbox("Mô hình", names, index=names.index(best), key="error-model", label_visibility="collapsed")
         view = df[df["model"] == m]
         if c.toggle("Chỉ hiện ảnh dự đoán sai", value=True):
             view = view[~view["ok"]]
         st.dataframe(view.sort_values("conf", ascending=False).assign(conf=lambda v: v["conf"] * 100)
-                     [["image", "true", "pred", "conf"]], hide_index=True, column_config={
+                     [["image", "true", "pred", "conf"]], hide_index=True, height=270, column_config={
                          "image": "Ảnh", "true": "Nhãn thật", "pred": "Dự đoán",
                          "conf": st.column_config.ProgressColumn("Xác suất", format="%.0f%%", min_value=0, max_value=100)})
-        show("errors.png", f"Ảnh {best} dự đoán sai với xác suất cao nhất, mỗi nhóm một ảnh")
-        show("gradcam.png", "Grad-CAM của ResNet-50: bốn ảnh đúng (trái), bốn ảnh sai (phải)")
+    with t7:
+        if st.segmented_control("Hình", ["Ảnh sai", "Grad-CAM"], default="Ảnh sai", label_visibility="collapsed") == "Grad-CAM":
+            show("gradcam.png", "Grad-CAM của ResNet-50: bốn ảnh đúng (trái), bốn ảnh sai (phải)")
+        else:
+            show("errors.png", f"Ảnh {best} dự đoán sai với xác suất cao nhất, mỗi nhóm một ảnh")
     with t5:
-        st.markdown("Nhiều ảnh trong bộ dữ liệu chụp cùng một lá, cách nhau vài giây. Nếu chia ngẫu nhiên, ảnh của cùng một lá "
+        a, c = st.columns(2, gap="large")
+        with c:
+            show("groups.png", "Ảnh trong cùng một nhóm")
+        a.markdown("Nhiều ảnh trong bộ dữ liệu chụp cùng một lá, cách nhau vài giây. Nếu chia ngẫu nhiên, ảnh của cùng một lá "
                     "nằm ở cả train lẫn test và làm accuracy cao hơn thực tế.")
-        show("groups.png", "Ảnh trong cùng một nhóm")
         rs = data.get("random_split")
         if rs:
-            st.dataframe(pd.DataFrame([{"Mô hình": m, "Accuracy khi chia theo nhóm": pct(models[m]["acc"]),
+            a.dataframe(pd.DataFrame([{"Mô hình": m, "Accuracy khi chia theo nhóm": pct(models[m]["acc"]),
                                         "Accuracy khi chia ngẫu nhiên": pct(r["acc"]),
                                         "Chênh lệch (điểm %)": num((r["acc"] - models[m]["acc"]) * 100)}
                                        for m, r in rs.items()]), hide_index=True)
-            st.caption("Các con số khác trong app đều dùng cách chia theo nhóm.")
+            a.caption("Các con số khác trong app đều dùng cách chia theo nhóm.")
 
 
 # ---------- trang dữ liệu ----------
 def page_data():
     st.title("Dữ liệu và phương pháp")
-    st.markdown(
+    left, right = st.columns(2, gap="large")
+    left.markdown(
         "- **Dữ liệu:** Rice Disease Dataset, Kaggle "
         "([anshulm257/rice-disease-dataset](https://www.kaggle.com/datasets/anshulm257/rice-disease-dataset)), 3.829 ảnh, 6 nhãn.\n"
         "- **Làm sạch:** bỏ 2.931 ảnh đã tăng cường sẵn (`aug_*`) và 31 ảnh trùng, còn 867 ảnh gốc.\n"
@@ -468,15 +483,28 @@ def page_data():
         "- **Đánh giá:** 5-fold phân tầng theo nhóm ảnh; mỗi vòng 3 phần train, 1 phần validation, 1 phần test.\n"
         "- **Trọng số trong app:** huấn luyện ở vòng 1; ảnh mẫu lấy từ phần test của vòng này.")
     counts = get_metrics()["counts"]
-    st.dataframe(pd.DataFrame({"Nhãn": NAMES, "Tên tiếng Anh": CLASSES, "Số ảnh gốc": counts}), hide_index=True)
-    st.subheader("Ảnh trong bộ dữ liệu")
-    show("samples.png")
-    st.subheader("Tiền xử lý và tăng cường dữ liệu")
-    show("preprocess.png")
+    left.dataframe(pd.DataFrame({"Nhãn": NAMES, "Tên tiếng Anh": CLASSES, "Số ảnh gốc": counts}), hide_index=True)
+    with right:
+        show("samples.png", "Ảnh trong bộ dữ liệu")
+        show("preprocess.png", "Tiền xử lý và tăng cường dữ liệu")
 
 
+# Giữ mỗi trang trong một màn hình: thu nhỏ khoảng cách, giới hạn chiều cao ảnh theo màn hình.
+CSS = """<style>
+.block-container{max-width:1700px;padding:3.85rem 1.5rem .25rem}
+.block-container h1{font-size:1.35rem;padding:0 0 1rem}
+.block-container h3{font-size:1.5rem;padding:0}
+[data-testid=stVerticalBlock]{gap:.4rem}
+[data-testid=stImage] img{max-height:42vh;object-fit:contain}
+.st-key-preview [data-testid=stImage] img{max-height:28vh}
+[data-testid=stMetricValue]{font-size:1.15rem}
+[data-testid=stMetric]{height:auto;padding-top:.4rem;padding-bottom:.4rem}
+[data-testid=stProgress] p{font-size:.82rem}
+[data-testid=stFileUploaderDropzone]{padding:.4rem;min-height:0}
+[data-testid=stFileUploaderDropzoneInstructions]{display:none}
+</style>"""
 st.set_page_config(page_title="Phân loại bệnh lá lúa", page_icon="🌾", layout="wide")
-st.html("<style>.block-container{max-width:1280px;padding-top:3rem}</style>")
+st.html(CSS)
 st.navigation([st.Page(page_predict, title="Dự đoán", icon=":material/image_search:", default=True),
                st.Page(page_results, title="Kết quả", icon=":material/bar_chart:", url_path="ket-qua"),
-               st.Page(page_data, title="Dữ liệu và phương pháp", icon=":material/dataset:", url_path="du-lieu")]).run()
+               st.Page(page_data, title="Dữ liệu và phương pháp", icon=":material/dataset:", url_path="du-lieu")], position="top").run()
