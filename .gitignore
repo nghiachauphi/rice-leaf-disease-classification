@@ -1,5 +1,7 @@
 runs_new/
 runs/*.pt
+runs_random/*.pt
+runs_newsource/*.pt
 
 __pycache__/
 *.pyc
@@ -13,3 +15,6 @@ Thumbs.db
 
 # bộ Kaggle 6 nhãn (1 GB), tải theo README
 dataset_kaggle/
+
+# ảnh bổ sung CC BY 4.0 (Sethy, RiceLeafBD), tải theo README
+dataset_ngoai/

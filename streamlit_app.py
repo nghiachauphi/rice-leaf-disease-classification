@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from analysis import (BLUR, BRIGHT, DARK, SMALL, WHITE_BORDER, crop_leaf, entropy, flips, occlusion,  # noqa: E402
                       probs, quality, segment)
 from components import lasso, paste_image  # noqa: E402
-from data import CLASSES, SIZE, resize_rgb  # noqa: E402
+from data import CLASSES, SIZE, SOURCE_VI, resize_rgb  # noqa: E402
 from data import VI as NAMES  # noqa: E402
 from gradcam import gradcam, load, overlay  # noqa: E402
 from models import ENSEMBLE, MODELS, PARTS, Ensemble  # noqa: E402
@@ -75,6 +75,10 @@ def pct(v, digits=1):
     return num(v * 100, digits) + "%"
 
 
+def num_vn(n):
+    return f"{n:,}".replace(",", ".")
+
+
 # ---------- nạp dữ liệu và tính toán ----------
 @st.cache_resource(max_entries=len(MODELS) + 1, show_spinner="Đang nạp mô hình...")
 def get_model(name):
@@ -90,12 +94,13 @@ def get_metrics():
 
 @st.cache_data
 def get_predictions():
-    """Bảng dài: ảnh, mô hình, nhãn thật, dự đoán, độ tin cậy, đúng/sai (từ 5-fold cross-validation)."""
+    """Bảng dài: ảnh, nguồn, mô hình, nhãn thật, dự đoán, độ tin cậy, đúng/sai (từ 5-fold cross-validation)."""
     df = pd.read_csv(RESULTS / "predictions.csv", encoding="utf-8-sig")
-    df = df.melt(["image", "true"], var_name="model", value_name="raw")
+    df = df.melt(["image", "source", "true"], var_name="model", value_name="raw")
     part = df.pop("raw").str.extract(r"^(.*) \(([\d.]+)\)$")
     df["pred"], df["conf"] = part[0].map(VI), part[1].astype(float)
-    df["true"] = df["true"].map(VI)
+    df["true"], df["source"] = df["true"].map(VI), df["source"].map(SOURCE_VI)
+    df["image"] = df["image"].str.rsplit("/", n=2).str[1:].str.join("/")
     df["ok"] = df["pred"] == df["true"]
     return df
 
@@ -272,9 +277,6 @@ def tab_explain(name, available, x, p):
         c2.image(img, caption=f"Che ô quan trọng nhất làm xác suất giảm {num(drop * 100)} điểm %", width="stretch")
         return
     c2.image(explain_cam(name, x, k), caption=f"Grad-CAM của {name}", width="stretch")
-    if name == "EfficientNet-B0":
-        st.caption("Khi thử trên 6 ảnh mẫu, che vùng đỏ của EfficientNet-B0 không làm xác suất giảm nhiều hơn che ngẫu nhiên, "
-                   "nên bản đồ của mô hình này kém tin cậy hơn ba mô hình còn lại.")
     if name == "ViT-S/16":
         st.caption("Grad-CAM vốn thiết kế cho mạng tích chập. Với ViT, bản đồ tính trên lưới 14×14 mảnh ảnh nên chỉ mang tính gần đúng.")
 
@@ -334,9 +336,9 @@ def page_predict():
     if preview:
         left.container(key="preview").image(d["view"], width="stretch")
     points = lasso_points(raw)
-    roi = bool(points) and left.toggle("Chỉ dự đoán vùng đã khoanh", value=True, key="use-roi",
-                                       help="Nên bật khi ảnh có nhiều lá. Nếu ảnh chỉ có một lá, hãy tắt: khi thử trên ảnh kiểm tra, "
-                                            "cắt theo lá không làm kết quả tốt hơn.")
+    roi = bool(points) and left.toggle("Chỉ dự đoán vùng đã khoanh", value=False, key="use-roi",
+                                       help="Chỉ bật khi ảnh có nhiều lá mang bệnh khác nhau. Khi thử trên 430 ảnh kiểm tra, "
+                                            "tự động cắt sát lá làm accuracy giảm từ 90,2% xuống 80,0%.")
     x = crop_input(raw, points) if roi else d["x"]
 
     p, tta, ms = classify(name, x)
@@ -363,11 +365,13 @@ def page_predict():
             r = data["ensemble"]["disagree"]
             st.markdown(":small[:orange[:material/warning: " + "; ".join(
                 f"{m} chọn **{NAMES[int(q.argmax())]}** ({pct(float(q.max()), 0)})" for m, q in each.items())
-                + ". Hãy khoanh một lá hoặc chụp gần hơn.]]",
+                + ". Hãy chụp gần một lá rồi thử lại.]]",
                 help=f"Trong 5-fold cross-validation, khi hai mô hình bất đồng, kết quả gộp chỉ đúng {r['correct']}/{r['n']} ảnh.")
         elif unusual:
-            st.markdown(":small[:orange[:material/warning: Ảnh có nền trắng, trong khi mô hình chỉ học từ ảnh ngoài ruộng. "
-                        "Kết quả có thể không đáng tin cậy.]]")
+            white = data["external"][name]["app"].values()
+            hit_white, len_white = (sum(v[i] for v in white) for i in (0, 1))
+            st.markdown(f":small[:orange[:material/warning: Ảnh có nền trắng, khác ảnh huấn luyện. Trên {len_white} ảnh nền trắng "
+                        f"của bộ UCI, mô hình chỉ đúng {hit_white} ảnh.]]")
         elif prec < 0.6:
             st.markdown(f":small[:orange[:material/warning: Nên thận trọng: khi {name} đoán {top}, kết quả chỉ đúng "
                         f"{pct(prec, 0)} số lần trong cross-validation.]]", help=tip)
@@ -395,8 +399,9 @@ def page_predict():
             tab_disease(top)
     mid.download_button("Tải báo cáo (CSV)", report(name, d, seg, p, tta, ms, top, split, roi), "phan_tich_la_lua.csv", "text/csv",
                         icon=":material/download:", on_click="ignore", width="stretch")
-    left.caption("Mô hình chỉ biết 6 nhãn nên ảnh khác vẫn bị gán vào một nhãn. Kết quả chỉ để tham khảo, "
-                 "không thay cho chẩn đoán của cán bộ kỹ thuật.")
+    far = data["new_source"]
+    left.caption(f"Mô hình chỉ biết 6 nhãn. Với ảnh từ nguồn chưa từng học, thử nghiệm chỉ đúng {pct(far['acc'], 0)}. "
+                 "Kết quả chỉ để tham khảo, không thay cho chẩn đoán của cán bộ kỹ thuật.")
 
 
 # ---------- trang kết quả ----------
@@ -433,11 +438,28 @@ def show(file, caption=None):
         st.image(str(RESULTS / file), caption=caption, width="stretch")
 
 
+def tab_sources(data):
+    a, c = st.columns(2, gap="large")
+    a.markdown(f"**Nguồn đã học** ({ENSEMBLE}, 5-fold)")
+    a.dataframe(pd.DataFrame([{"Nguồn": SOURCE_VI[s], "Số ảnh": r["n"], "Accuracy": pct(r["acc"][ENSEMBLE]),
+                               "Bạc lá đúng": "{}/{}".format(*r["recall"][CLASSES[0]])}
+                              for s, r in data["sources"].items()]), hide_index=True)
+    a.caption("Bạc lá của bộ Kaggle hay bị đoán sai vì ảnh khác hẳn bạc lá của ba nguồn còn lại. "
+              "Cần người có chuyên môn xem lại nhãn.")
+    far, old = data["new_source"], data["kaggle_only"]["new_source"]
+    ratio = lambda r, k: "{}/{}".format(*r["recall"][k])
+    c.markdown(f"**Nguồn chưa từng học:** {far['n']} ảnh {SOURCE_VI[far['source']]}, không dùng khi huấn luyện")
+    c.dataframe(pd.DataFrame(
+        [{"Nhãn": "Tất cả", "Chỉ học Kaggle": pct(old["acc"]), "Học thêm 2 nguồn": pct(far["acc"])}]
+        + [{"Nhãn": VI[k], "Chỉ học Kaggle": ratio(old, k), "Học thêm 2 nguồn": ratio(far, k)} for k in far["recall"]]), hide_index=True)
+    c.caption("Đây là con số gần nhất với ảnh bạn tự chụp hoặc lấy trên mạng.")
+
+
 def page_results():
     st.title("Kết quả thực nghiệm")
     data = get_metrics()
-    st.caption(f"5-fold cross-validation trên {data['n']} ảnh gốc của Rice Disease Dataset (Kaggle), 6 nhãn. "
-               f"Ảnh cùng một lá hoặc chụp liên tiếp được gom nhóm ({data['groups']} nhóm), không nhóm nào nằm ở hai tập khác nhau.")
+    st.caption(f"5-fold cross-validation trên {num_vn(data['n'])} ảnh gốc từ 4 nguồn, 6 nhãn. "
+               f"Ảnh cùng một lá hoặc chụp liên tiếp được gom nhóm ({num_vn(data['groups'])} nhóm), không nhóm nào nằm ở hai tập khác nhau.")
     models = data["models"]
     names = list(models)
     best = max(names, key=lambda m: models[m]["acc"])
@@ -446,7 +468,7 @@ def page_results():
                                                    ("Macro F1", pct(b["f1"])), ("AUC", num(b["auc"], 3))]):
         col.metric(label, value)
 
-    t1, t6, t2, t3, t4, t7, t5 = st.tabs(["So sánh mô hình", "Kiểm định", "Theo từng bệnh", "Huấn luyện", "Phân tích lỗi",
+    t1, t6, t2, t8, t3, t4, t7, t5 = st.tabs(["So sánh mô hình", "Kiểm định", "Theo từng bệnh", "Theo nguồn ảnh", "Huấn luyện", "Phân tích lỗi",
                                             "Ảnh sai và Grad-CAM", "Cách chia dữ liệu"])
     with t1:
         st.altair_chart(chart_accuracy(models), width="stretch")
@@ -466,8 +488,8 @@ def page_results():
                    "Khoảng tin cậy của accuracy tính bằng bootstrap theo nhóm ảnh.")
         e = data["ensemble"]
         g, h = e["agree"], e["disagree"]
-        st.markdown(f"**Gộp {ENSEMBLE}** (trung bình xác suất): accuracy {pct(e['acc'])}, macro F1 {pct(e['f1'])}, so với ResNet-50 "
-                    f"p = {num(e['p_vs_first'], 3)}. Hai mô hình đồng ý ở {g['n']} ảnh, đúng {pct(g['correct'] / g['n'])}; "
+        st.markdown(f"**Gộp {ENSEMBLE}** (trung bình xác suất): accuracy {pct(e['acc'])}, macro F1 {pct(e['f1'])}, so với {e['best_single']} "
+                    f"p {'< 0,001' if e['p_vs_best'] < 0.001 else '= ' + num(e['p_vs_best'], 3)}. Hai mô hình đồng ý ở {g['n']} ảnh, đúng {pct(g['correct'] / g['n'])}; "
                     f"bất đồng ở {h['n']} ảnh, chỉ đúng {pct(h['correct'] / h['n'])}.")
     with t2:
         a, c = st.columns(2, gap="large")
@@ -483,6 +505,8 @@ def page_results():
                 st.markdown("**Chỉ số theo bệnh**")
                 st.dataframe(pd.DataFrame({"Bệnh": NAMES, "Precision": [pct(v) for v in pc["precision"]],
                                            "Recall": [pct(v) for v in pc["recall"]], "F1": [pct(v) for v in pc["f1"]]}), hide_index=True)
+    with t8:
+        tab_sources(data)
     with t3:
         show("curves.png", "Trung bình 5 vòng trên tập validation")
     with t4:
@@ -493,8 +517,8 @@ def page_results():
         if c.toggle("Chỉ hiện ảnh dự đoán sai", value=True):
             view = view[~view["ok"]]
         st.dataframe(view.sort_values("conf", ascending=False).assign(conf=lambda v: v["conf"] * 100)
-                     [["image", "true", "pred", "conf"]], hide_index=True, height=270, column_config={
-                         "image": "Ảnh", "true": "Nhãn thật", "pred": "Dự đoán",
+                     [["image", "source", "true", "pred", "conf"]], hide_index=True, height=270, column_config={
+                         "image": "Ảnh", "source": "Nguồn", "true": "Nhãn thật", "pred": "Dự đoán",
                          "conf": st.column_config.ProgressColumn("Xác suất", format="%.0f%%", min_value=0, max_value=100)})
     with t7:
         if st.segmented_control("Hình", ["Ảnh sai", "Grad-CAM"], default="Ảnh sai", label_visibility="collapsed") == "Grad-CAM":
@@ -505,7 +529,7 @@ def page_results():
         a, c = st.columns(2, gap="large")
         with c:
             show("groups.png", "Ảnh trong cùng một nhóm")
-        a.markdown("Nhiều ảnh trong bộ dữ liệu chụp cùng một lá, cách nhau vài giây. Nếu chia ngẫu nhiên, ảnh của cùng một lá "
+        a.markdown("Nhiều ảnh chụp cùng một lá, cách nhau vài giây. Nếu chia ngẫu nhiên, ảnh của cùng một lá "
                     "nằm ở cả train lẫn test và làm accuracy cao hơn thực tế.")
         rs = data.get("random_split")
         if rs:
@@ -520,16 +544,21 @@ def page_results():
 def page_data():
     st.title("Dữ liệu và phương pháp")
     left, right = st.columns(2, gap="large")
+    data = get_metrics()
     left.markdown(
-        "- **Dữ liệu:** Rice Disease Dataset, Kaggle "
-        "([anshulm257/rice-disease-dataset](https://www.kaggle.com/datasets/anshulm257/rice-disease-dataset)), 3.829 ảnh, 6 nhãn.\n"
-        "- **Làm sạch:** bỏ 2.931 ảnh đã tăng cường sẵn (`aug_*`) và 31 ảnh trùng, còn 867 ảnh gốc.\n"
+        f"- **Dữ liệu:** {num_vn(data['n'])} ảnh gốc từ 4 nguồn: "
+        "[Rice Disease Dataset](https://www.kaggle.com/datasets/anshulm257/rice-disease-dataset), "
+        "[Sethy và cộng sự](https://data.mendeley.com/datasets/fwcj7stb8r), "
+        "[RiceLeafBD](https://data.mendeley.com/datasets/kx9rx8p2mz), "
+        "[IoT-RiceMobileNet](https://huggingface.co/datasets/Project-AgML/rice_leaf_disease_classification_bd). "
+        "Ba nguồn sau dùng giấy phép CC BY 4.0.\n"
+        "- **Làm sạch:** bỏ ảnh đã tăng cường sẵn, bản xoay hoặc lật và ảnh trùng.\n"
         "- **Tiền xử lý:** đưa ảnh về 224×224 và chuẩn hóa theo ImageNet.\n"
         "- **Mô hình:** CNN huấn luyện từ đầu; ResNet-50, EfficientNet-B0 và ViT-S/16 fine-tune từ ImageNet.\n"
-        "- **Đánh giá:** 5-fold phân tầng theo nhóm ảnh; mỗi vòng 3 phần train, 1 phần validation, 1 phần test.\n"
+        "- **Đánh giá:** 5-fold theo nhóm ảnh, cân bằng nhãn và nguồn; mỗi vòng 3 phần train, 1 validation, 1 test.\n"
         "- **Trọng số trong app:** huấn luyện ở vòng 1; ảnh mẫu lấy từ phần test của vòng này.")
-    counts = get_metrics()["counts"]
-    left.dataframe(pd.DataFrame({"Nhãn": NAMES, "Tên tiếng Anh": CLASSES, "Số ảnh gốc": counts}), hide_index=True)
+    left.dataframe(pd.DataFrame({"Nhãn": [f"{v} ({e})" for v, e in zip(NAMES, CLASSES)],
+                                 **{SOURCE_VI[s]: r["counts"] for s, r in data["sources"].items()}, "Tổng": data["counts"]}), hide_index=True)
     with right:
         show("samples.png", "Ảnh trong bộ dữ liệu")
         show("preprocess.png", "Tiền xử lý và tăng cường dữ liệu")

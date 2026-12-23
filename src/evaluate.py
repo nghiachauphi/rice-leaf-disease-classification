@@ -1,6 +1,6 @@
 """Tổng hợp kết quả 5-fold: chỉ số, confusion matrix, biểu đồ, danh sách dự đoán. Không cần ảnh gốc.
 
-python evaluate.py --runs ../runs --random ../runs_random --out ../results
+python evaluate.py --runs ../runs --random ../runs_random --new-source ../runs_newsource
 """
 import argparse
 import csv
@@ -16,7 +16,7 @@ import numpy as np
 from scipy.stats import binomtest
 from sklearn.metrics import accuracy_score, confusion_matrix, precision_recall_fscore_support, roc_auc_score
 
-from data import CLASSES, FOLDS, VI, read_splits
+from data import CLASSES, EXTERNAL, FOLDS, TRAIN_SOURCES, VI, read_splits, scan
 from models import ENSEMBLE, MODELS, PARTS
 
 COLORS = dict(zip(MODELS, ["#8a8a8a", "#2f6db3", "#2e7d32", "#c77700"]))
@@ -57,12 +57,13 @@ def cluster_ci(ok, group, rounds=5000):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default="../runs")
+    ap.add_argument("--new-source", help="thư mục kết quả của train.py --hold-out")
     ap.add_argument("--random", help="thư mục kết quả của train.py --random-split")
     ap.add_argument("--out", default="../results")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     save = lambda n: (plt.tight_layout(), plt.savefig(os.path.join(a.out, n), dpi=200), plt.close())
-    paths, y, group, _ = read_splits()
+    paths, y, group, _, source = read_splits()
     n, res, prob, hist = len(y), {}, {}, {}
     for m in MODELS:
         rs = load_runs(a.runs, m)
@@ -94,16 +95,37 @@ def main():
     ok, same = pred == y, picks[0] == picks[1]
     pc = precision_recall_fscore_support(y, pred, labels=range(K), zero_division=0)
     ma = precision_recall_fscore_support(y, pred, average="macro", zero_division=0)
-    b, c = [int((ok & (picks[0] != y)).sum()), int((~ok & (picks[0] == y)).sum())]
+    best = max(PARTS, key=lambda m: res[m]["acc"])                         # so với mô hình đơn tốt nhất
+    alone = prob[best].argmax(1) == y
+    b, c = int((ok & ~alone).sum()), int((~ok & alone).sum())
     out["ensemble"] = dict(
         acc=ok.mean(), ci=cluster_ci(ok, group), correct=int(ok.sum()), precision=ma[0], recall=ma[1], f1=ma[2],
         auc=np.mean([roc_auc_score(y[i], P[i] / P[i].sum(1, keepdims=True), multi_class="ovr")
                      for i in (r["test_idx"] for r in load_runs(a.runs, PARTS[0]))]),
         per_class=dict(precision=pc[0].tolist(), recall=pc[1].tolist(), f1=pc[2].tolist()),
-        params=sum(res[m]["params"] for m in PARTS), p_vs_first=binomtest(b, b + c).pvalue,
+        params=sum(res[m]["params"] for m in PARTS), best_single=best, p_vs_best=binomtest(b, b + c).pvalue,
         agree=dict(n=int(same.sum()), correct=int(ok[same].sum())),
         disagree=dict(n=int((~same).sum()), correct=int(ok[~same].sum()), either=int((picks == y).any(0)[~same].sum())))
     prob[ENSEMBLE] = P
+    recall = lambda ok, t: {CLASSES[c]: [int(ok[t == c].sum()), int((t == c).sum())] for c in np.unique(t)}
+    out["sources"] = {s: dict(n=int((source == s).sum()), counts=np.bincount(y[source == s], minlength=K).tolist(),
+                              acc={m: float((prob[m].argmax(1) == y)[source == s].mean()) for m in prob},
+                              recall=recall(ok[source == s], y[source == s])) for s in TRAIN_SOURCES}
+    # bộ ngoài, không dùng để huấn luyện: trung bình 5 vòng, và riêng vòng 1 (mô hình dùng trong ứng dụng)
+    t = np.array([c for _, c, _ in scan([EXTERNAL])])
+    ext = {m: np.stack([r["ext_prob"] for r in load_runs(a.runs, m)]) for m in MODELS}
+    ext[ENSEMBLE] = np.mean([ext[m] for m in PARTS], 0)
+    out["external"] = {m: dict(acc=float((e.argmax(2) == t).mean()), app=recall(e[0].argmax(1) == t, t)) for m, e in ext.items()}
+    if a.new_source:
+        rs = [np.load(os.path.join(a.new_source, m.replace("/", "-") + "_s0_f0.npz")) for m in PARTS]
+        i, e = rs[0]["test_idx"], np.mean([r["prob"] for r in rs], 0)
+        out["new_source"] = dict(source=str(source[i][0]), n=len(i), acc=float((e.argmax(1) == y[i]).mean()),
+                                 recall=recall(e.argmax(1) == y[i], y[i]), cm=confusion_matrix(y[i], e.argmax(1), labels=range(K)).tolist())
+        # mô hình trước khi thêm ba nguồn mới: chỉ học từ Kaggle, dự đoán trên cùng các ảnh
+        old, out["kaggle_only"] = np.load(os.path.join(a.new_source, "kaggle_only.npz")), {}
+        for part, i in (("new_source", old["new_idx"]), ("kaggle", old["kaggle_idx"])):
+            ok = old["new_prob" if part == "new_source" else "kaggle_prob"].mean(0).argmax(1) == y[i]
+            out["kaggle_only"][part] = dict(n=len(i), acc=float(ok.mean()), recall=recall(ok, y[i]))
     if a.random:
         out["random_split"] = {}
         for m in MODELS:
@@ -115,9 +137,9 @@ def main():
         json.dump(out, f, indent=1, ensure_ascii=False)
     with open(os.path.join(a.out, "predictions.csv"), "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
-        w.writerow(["image", "true"] + MODELS + [ENSEMBLE])
+        w.writerow(["image", "source", "true"] + MODELS + [ENSEMBLE])
         for i in range(n):
-            w.writerow([paths[i], CLASSES[y[i]]] + [f"{CLASSES[prob[m][i].argmax()]} ({prob[m][i].max():.2f})" for m in MODELS + [ENSEMBLE]])
+            w.writerow([paths[i], source[i], CLASSES[y[i]]] + [f"{CLASSES[prob[m][i].argmax()]} ({prob[m][i].max():.2f})" for m in MODELS + [ENSEMBLE]])
 
     fig, ax = plt.subplots(2, 2, figsize=(11, 10))
     for k, m in enumerate(MODELS):

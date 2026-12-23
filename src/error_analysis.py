@@ -1,6 +1,6 @@
 """Vẽ Grad-CAM và các ảnh dự đoán sai. Cần file .pt của ResNet-50 trong runs/ (do train.py tạo).
 
-python error_analysis.py --data ../dataset_kaggle/Rice_Leaf_AUG --runs ../runs --out ../results
+python error_analysis.py --runs ../runs --out ../results
 """
 import argparse
 import os
@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from data import VI, read, read_splits
+from data import ROOT, VI, read, read_splits
 from evaluate import load_runs, pool
 from figures import clean
 from gradcam import gradcam, load, overlay
@@ -24,12 +24,11 @@ def title(p, y):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True)
     ap.add_argument("--runs", default="../runs")
     ap.add_argument("--out", default="../results")
     a = ap.parse_args()
-    paths, y, group, _ = read_splits()
-    img = lambda i: read(os.path.join(a.data, paths[i]))[1]
+    paths, y, group, _, _ = read_splits()
+    img = lambda i: read(os.path.join(ROOT, paths[i]))[1]
     P = {m: pool(load_runs(a.runs, m), len(y)) for m in MODELS}
 
     p, fold = P["ResNet-50"]

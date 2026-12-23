@@ -12,27 +12,40 @@ streamlit run streamlit_app.py
 ```
 Ứng dụng mở tại http://localhost:8501, gồm:
 - **Dự đoán:** tải ảnh, dán ảnh bằng Ctrl+V, chụp ảnh hoặc dùng ảnh mẫu. Có xác suất, độ bất định, độ ổn định, phân vùng tổn thương, dự đoán riêng một lá đã khoanh, so sánh mô hình, Grad-CAM cho cả 4 mô hình, occlusion và xuất CSV.
-  Mặc định ứng dụng gộp ResNet-50 và ViT-S/16 (accuracy 5-fold 77,5%). Khi hai mô hình bất đồng, ứng dụng báo "Chưa kết luận được".
+  Mặc định ứng dụng gộp ResNet-50 và ViT-S/16 (accuracy 5-fold 87,4%; trên nguồn ảnh chưa từng học chỉ 53,3%). Khi hai mô hình bất đồng, ứng dụng báo "Chưa kết luận được".
 - **Kết quả:** số liệu và biểu đồ thực nghiệm.
 - **Dữ liệu và phương pháp.**
 
 Đưa lên Streamlit Community Cloud: vào https://share.streamlit.io, chọn repo này, đặt Main file path là `streamlit_app.py` rồi bấm Deploy.
 
-**Giới hạn:** mô hình chỉ biết 6 nhãn trên và học từ 867 ảnh. Tỷ lệ tổn thương là ước tính theo màu. Kết quả chỉ để tham khảo.
+**Giới hạn:** mô hình chỉ biết 6 nhãn trên và học từ 2.516 ảnh. Với ảnh từ nguồn khác (tự chụp, lấy trên mạng), kết quả sai nhiều, nhất là đạo ôn và cháy bìa lá. Tỷ lệ tổn thương là ước tính theo màu. Kết quả chỉ để tham khảo.
+
+## Dữ liệu
+| Nguồn | Số ảnh dùng | Giấy phép | Thư mục |
+|---|---|---|---|
+| [Rice Disease Dataset](https://www.kaggle.com/datasets/anshulm257/rice-disease-dataset) (Kaggle) | 867 | không ghi rõ | `dataset_kaggle/Rice_Leaf_AUG/` |
+| [Sethy và cộng sự, 2020](https://data.mendeley.com/datasets/fwcj7stb8r) ([bài báo](https://doi.org/10.1016/j.compag.2020.105527)) | 204 | CC BY 4.0 | `dataset_ngoai/sethy/` |
+| [RiceLeafBD](https://data.mendeley.com/datasets/kx9rx8p2mz) (Rimi và cộng sự, 2025) | 925 | CC BY 4.0 | `dataset_ngoai/riceleafbd/` |
+| [IoT-RiceMobileNet](https://huggingface.co/datasets/Project-AgML/rice_leaf_disease_classification_bd) (Masud và cộng sự, 2026) | 520 | CC BY 4.0 | `dataset_ngoai/iot/` |
+| [Rice Leaf Diseases](https://archive.ics.uci.edu/dataset/486/rice+leaf+diseases) (UCI) | 80, chỉ để kiểm tra | CC BY 4.0 | `dataset_ngoai/uci/` |
+
+Repo không chứa các bộ ảnh này, chỉ có 6 ảnh mẫu đã thu nhỏ trong `samples/` (khô vằn từ Kaggle, đạo ôn từ Sethy, bạc lá và lá khỏe từ RiceLeafBD, đốm nâu và cháy bìa lá từ IoT-RiceMobileNet) và các hình minh họa trong `results/`.
 
 ## Huấn luyện lại
 Cách đọc, làm sạch và chia dữ liệu: [docs/XU_LY_DU_LIEU.md](docs/XU_LY_DU_LIEU.md).
 
-1. Tải [Rice Disease Dataset](https://www.kaggle.com/datasets/anshulm257/rice-disease-dataset) từ Kaggle (khoảng 1 GB) và giải nén vào `dataset_kaggle/`, để có `dataset_kaggle/Rice_Leaf_AUG/<6 thư mục nhãn>`. Bộ dữ liệu không ghi rõ giấy phép nên không đưa vào repo. Repo chỉ có 6 ảnh mẫu thu nhỏ trong `samples/` và các hình minh họa trong `results/` lấy từ bộ này.
+1. Tải các bộ ảnh ở bảng trên và giải nén vào đúng thư mục. Thư mục con của từng nhãn được khai báo trong `SOURCES` ở [`src/data.py`](src/data.py). Riêng IoT-RiceMobileNet là một file parquet: xuất ảnh ở dòng thứ n (tính từ 0) thành `dataset_ngoai/iot/<nhãn>/<n, 4 chữ số>.jpg`.
 2. `requirements.txt` cài PyTorch bản CPU. Nếu có GPU, cài PyTorch theo https://pytorch.org.
 3. Chạy trong thư mục `src`:
 ```
-python make_splits.py --data ../dataset_kaggle/Rice_Leaf_AUG         # gom nhóm và chia 5 phần (đã có sẵn splits.csv)
-python train.py --data ../dataset_kaggle/Rice_Leaf_AUG --out ../runs # huấn luyện 4 mô hình, 5-fold
-python evaluate.py --runs ../runs --random ../runs_random            # bảng số liệu và biểu đồ
-python figures.py --data ../dataset_kaggle/Rice_Leaf_AUG             # hình minh họa dữ liệu
-python error_analysis.py --data ../dataset_kaggle/Rice_Leaf_AUG      # Grad-CAM và ảnh sai, cần file .pt trong runs/
+python make_splits.py                                                # loại ảnh trùng, gom nhóm, chia 5 phần (đã có sẵn splits.csv)
+python train.py --out ../runs                                        # huấn luyện 4 mô hình, 5-fold
+python train.py --out ../runs_random --models ViT-S/16 --random-split                  # đối chứng: chia ngẫu nhiên
+python train.py --out ../runs_newsource --models ResNet-50 ViT-S/16 --hold-out iot     # thử trên nguồn chưa từng học
+python evaluate.py --runs ../runs --random ../runs_random --new-source ../runs_newsource   # bảng số liệu và biểu đồ
+python figures.py                                                    # hình minh họa dữ liệu
+python error_analysis.py                                             # Grad-CAM và ảnh sai, cần file .pt trong runs/
 python export_weights.py --runs ../runs --out ../weights             # trọng số float16 cho ứng dụng web
 python predict.py --image la.jpg --model ViT-S/16 --ckpt ../weights/ViT-S-16.pt
 ```
-`runs/` và `runs_random/` chứa sẵn kết quả dự đoán (`.npz`), nên chạy được `evaluate.py` mà không cần ảnh hay huấn luyện lại. File `.pt` trong `runs/` không kèm theo vì dung lượng lớn. `weights/` là trọng số của vòng 1. Huấn luyện lại trên máy khác có thể cho kết quả lệch nhẹ.
+`runs/`, `runs_random/` và `runs_newsource/` chứa sẵn kết quả dự đoán (`.npz`), nên chạy được `evaluate.py` mà không cần ảnh hay huấn luyện lại. `runs_newsource/kaggle_only.npz` là dự đoán của phiên bản trước, chỉ học từ bộ Kaggle, dùng để so sánh. File `.pt` trong các thư mục này không kèm theo vì dung lượng lớn. `weights/` là trọng số của vòng 1. Huấn luyện lại trên máy khác có thể cho kết quả lệch nhẹ.

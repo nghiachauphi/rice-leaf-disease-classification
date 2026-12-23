@@ -1,6 +1,6 @@
 """Vẽ hình minh họa dữ liệu, tiền xử lý và các ảnh gần giống nhau.
 
-python figures.py --data ../dataset_kaggle/Rice_Leaf_AUG --out ../results
+python figures.py --out ../results
 """
 import argparse
 import os
@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-from data import CLASSES, MEAN, STD, TRAIN_TF, VI, read, read_splits
+from data import CLASSES, MEAN, ROOT, SOURCE_VI, STD, TRAIN_TF, VI, read, read_splits
 
 plt.rcParams.update({"font.family": ["Times New Roman", "Liberation Serif", "DejaVu Serif"], "font.size": 12})
 
@@ -23,20 +23,20 @@ def clean(ax):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True)
     ap.add_argument("--out", default="../results")
     a = ap.parse_args()
-    paths, y, group, _ = read_splits()
-    img = lambda i: read(os.path.join(a.data, paths[i]))[1]
+    paths, y, group, _, source = read_splits()
+    img = lambda i: read(os.path.join(ROOT, paths[i]))[1]
     save = lambda n: (plt.tight_layout(), plt.savefig(os.path.join(a.out, n), dpi=170), plt.close())
     rng = np.random.default_rng(0)
 
     fig, ax = plt.subplots(3, 8, figsize=(13, 5.6))
     for c in range(len(CLASSES)):
-        gs = rng.choice(np.unique(group[y == c]), 4, replace=False)      # mỗi ảnh lấy từ một nhóm khác nhau
-        for k, g in enumerate(gs):
+        src = [s for s in SOURCE_VI if ((source == s) & (y == c)).any()]
+        for k in range(4):                                               # lần lượt từng nguồn để thấy độ đa dạng
+            i = rng.choice(np.where((source == src[k % len(src)]) & (y == c))[0])
             x = ax[c // 2, (c % 2) * 4 + k]
-            x.imshow(img(np.where((group == g) & (y == c))[0][0]))
+            x.imshow(img(i))
             clean(x)
         ax[c // 2, (c % 2) * 4].set_title(f"{VI[c]} ({CLASSES[c]})", loc="left", fontsize=13)
     save("samples.png")

@@ -5,7 +5,7 @@ import torch
 
 from data import EVAL_TF, SIZE
 
-WHITE_BORDER = 0.3      # từ mức này coi như ảnh có nền trắng
+WHITE_BORDER = 0.6      # từ mức này coi như ảnh có nền trắng (chỉ 18/2.516 ảnh huấn luyện, nhưng 70/80 ảnh nền trắng của UCI)
 BLUR, DARK, BRIGHT, SMALL = 25, 100, 245, SIZE
 
 
