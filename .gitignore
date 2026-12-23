@@ -1,0 +1,14 @@
+# dữ liệu tải từ UCI, xem README
+dataset/
+runs_new/
+runs/*.pt
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+.streamlit/secrets.toml
+.vscode/
+.DS_Store
+Thumbs.db
+~$*
