@@ -11,7 +11,7 @@ pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
 Ứng dụng mở tại http://localhost:8501, gồm:
-- **Dự đoán:** tải ảnh, dán ảnh bằng Ctrl+V, chụp ảnh hoặc dùng ảnh mẫu. Có xác suất, độ bất định, độ ổn định, phân vùng tổn thương, so sánh mô hình, Grad-CAM, occlusion và xuất CSV.
+- **Dự đoán:** tải ảnh, dán ảnh bằng Ctrl+V, chụp ảnh hoặc dùng ảnh mẫu. Có xác suất, độ bất định, độ ổn định, phân vùng tổn thương, so sánh mô hình, Grad-CAM cho cả 4 mô hình, occlusion và xuất CSV.
 - **Kết quả:** số liệu và biểu đồ thực nghiệm.
 - **Dữ liệu và phương pháp.**
 

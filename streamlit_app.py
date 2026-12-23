@@ -22,7 +22,7 @@ from analysis import (BLUR, BRIGHT, DARK, SMALL, WHITE_BORDER, entropy, flips, o
 from components import lasso, paste_image  # noqa: E402
 from data import CLASSES, SIZE, resize_rgb  # noqa: E402
 from data import VI as NAMES  # noqa: E402
-from gradcam import LAYER, gradcam, load, overlay  # noqa: E402
+from gradcam import gradcam, load, overlay  # noqa: E402
 from models import MODELS  # noqa: E402
 
 VI = dict(zip(CLASSES, NAMES))
@@ -134,8 +134,8 @@ def classify(name, x):
 
 
 @st.cache_data(max_entries=16, show_spinner="Đang tính Grad-CAM...")
-def explain_cam(name, x):
-    return overlay(x, gradcam(name, get_model(name), x)[0])
+def explain_cam(name, x, k):
+    return overlay(x, gradcam(name, get_model(name), x, k)[0])
 
 
 @st.cache_data(max_entries=16, show_spinner="Đang che từng vùng ảnh và đo lại (49 lần)...")
@@ -227,19 +227,27 @@ def tab_compare(available, x, metrics):
                  column_config={**bar, "Accuracy 5-fold": st.column_config.NumberColumn(format="%.1f%%")})
 
 
-def tab_explain(name, x, k):
-    st.caption("Vùng đỏ là vùng ảnh hưởng nhiều nhất đến dự đoán. Nếu vùng đỏ nằm ngoài vết bệnh, nên nghi ngờ kết quả.")
+def tab_explain(name, available, x, p):
+    st.caption("Vùng đỏ là vùng ảnh hưởng nhiều nhất đến nhãn được chọn. Nếu vùng đỏ nằm ngoài vết bệnh, nên nghi ngờ kết quả.")
+    order = [int(i) for i in p.argsort()[::-1]]
+    k = st.selectbox("Giải thích cho nhãn", order, format_func=lambda i: f"{NAMES[i]} ({EN[NAMES[i]]}): {pct(float(p[i]))}",
+                     help="Mặc định là nhãn được dự đoán. Chọn nhãn khác để xem mô hình dựa vào đâu khi nghĩ đến nhãn đó.")
     c1, c2, c3 = st.columns(3)
     c1.image(x, caption="Ảnh đưa vào mô hình", width="stretch")
-    with c2:
-        if name in LAYER:
-            st.image(explain_cam(name, x), caption="Grad-CAM", width="stretch")
-        else:
-            st.info("Grad-CAM trong dự án không hỗ trợ ViT. Hãy dùng bản đồ che ảnh bên cạnh.")
+    c2.image(explain_cam(name, x, k), caption=f"Grad-CAM của {name}", width="stretch")
     with c3:
         if st.toggle("Bản đồ che ảnh (occlusion)", key="occ", help="Che từng ô 32×32 và đo xác suất giảm bao nhiêu."):
             img, drop = explain_occlusion(name, x, k)
             st.image(img, caption=f"Che ô quan trọng nhất làm xác suất giảm {num(drop * 100)} điểm %", width="stretch")
+    if st.toggle("So sánh Grad-CAM của các mô hình", key="cam-all", help="Lần đầu cần thêm vài giây để nạp mô hình."):
+        for col, m in zip(st.columns(len(available)), available):
+            q = float(classify(m, x)[0][k])
+            col.image(explain_cam(m, x, k), caption=f"{m}: {NAMES[k]} {pct(q)}", width="stretch")
+    if name == "EfficientNet-B0":
+        st.caption("Khi thử trên 6 ảnh mẫu, che vùng đỏ của EfficientNet-B0 không làm xác suất giảm nhiều hơn che ngẫu nhiên, "
+                   "nên bản đồ của mô hình này kém tin cậy hơn ba mô hình còn lại.")
+    if name == "ViT-S/16":
+        st.caption("Grad-CAM vốn thiết kế cho mạng tích chập. Với ViT, bản đồ tính trên lưới 14×14 mảnh ảnh nên chỉ mang tính gần đúng.")
 
 
 def tab_disease(top):
@@ -328,7 +336,7 @@ def page_predict():
     cols[3].metric("Ổn định khi lật ảnh", f"{same}/{len(tta)}", border=True,
                    help="Số bản (ảnh gốc, lật ngang, lật dọc, lật cả hai) cho cùng dự đoán.")
 
-    t0, t1, t2, t3, t4 = st.tabs(["Phân vùng tổn thương", "Chất lượng ảnh", "So sánh mô hình", "Giải thích dự đoán", "Thông tin bệnh"])
+    t0, t3, t2, t1, t4 = st.tabs(["Phân vùng tổn thương", "Grad-CAM", "So sánh mô hình", "Chất lượng ảnh", "Thông tin bệnh"])
     with t0:
         seg = tab_segment(raw, d)
     with t1:
@@ -336,7 +344,7 @@ def page_predict():
     with t2:
         tab_compare(available, d["x"], metrics)
     with t3:
-        tab_explain(name, d["x"], k)
+        tab_explain(name, available, d["x"], p)
     with t4:
         tab_disease(top)
 

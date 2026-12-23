@@ -1,4 +1,4 @@
-"""Grad-CAM: vùng ảnh nào quyết định dự đoán. Dùng được cho CNN / ResNet-50 / EfficientNet-B0."""
+"""Grad-CAM: vùng ảnh nào quyết định dự đoán. Dùng được cho cả bốn mô hình."""
 import cv2
 import numpy as np
 import torch
@@ -6,7 +6,8 @@ import torch
 from data import CLASSES, EVAL_TF
 from models import build
 
-LAYER = {"ResNet-50": lambda m: m.layer4[-1], "EfficientNet-B0": lambda m: m.bn2, "CNN": lambda m: m.features[-2]}
+LAYER = {"ResNet-50": lambda m: m.layer4[-1], "EfficientNet-B0": lambda m: m.bn2, "CNN": lambda m: m.features[-2],
+         "ViT-S/16": lambda m: m.blocks[-1].norm1}
 
 
 def load(name, ckpt):
@@ -25,7 +26,11 @@ def gradcam(name, model, img, target=None):
     hook.remove()
     k = int(out.argmax()) if target is None else target
     g, = torch.autograd.grad(out[0, k], keep["a"])
-    cam = (g.mean((2, 3), keepdim=True) * keep["a"]).sum(1)[0].relu().detach().numpy()
+    a = keep["a"]
+    if a.ndim == 3:  # ViT: chuỗi 196 mảnh -> lưới 14x14 (mô hình này không có class token)
+        n = int(a.shape[1] ** 0.5)
+        a, g = (t.transpose(1, 2).reshape(1, -1, n, n) for t in (a, g))
+    cam = (g.mean((2, 3), keepdim=True) * a).sum(1)[0].relu().detach().numpy()
     cam = cv2.resize(cam / (cam.max() + 1e-9), (img.shape[1], img.shape[0]))
     return cam, out.softmax(1)[0].detach().numpy(), k
 
