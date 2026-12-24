@@ -1,0 +1,7 @@
+# -*- coding: utf-8 -*-
+# Trang Hỏi đáp (không bắt buộc): chạy mô hình ngôn ngữ trên máy.
+# Bản này dùng CPU. Có GPU AMD, NVIDIA hoặc Intel: đổi "cpu" ở dòng dưới thành "vulkan" để trả lời nhanh hơn.
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+--only-binary llama-cpp-python
+llama-cpp-python==0.3.38
+huggingface_hub

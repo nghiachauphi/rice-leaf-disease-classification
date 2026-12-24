@@ -13,8 +13,18 @@ streamlit run streamlit_app.py
 Ứng dụng mở tại http://localhost:8501, gồm:
 - **Dự đoán:** tải ảnh, dán ảnh bằng Ctrl+V, chụp ảnh hoặc dùng ảnh mẫu. Có xác suất, độ bất định, độ ổn định, phân vùng tổn thương, dự đoán riêng một lá đã khoanh, so sánh mô hình, Grad-CAM cho cả 4 mô hình, occlusion và xuất CSV.
   Mặc định ứng dụng gộp ResNet-50 và ViT-S/16 (accuracy 5-fold 87,4%; trên nguồn ảnh chưa từng học chỉ 53,3%). Khi hai mô hình bất đồng, ứng dụng báo "Chưa kết luận được".
+- **Hỏi đáp:** hỏi về bệnh lá lúa, cách dùng ứng dụng hoặc kết quả của ảnh vừa phân tích. Cần cài thêm, xem bên dưới.
 - **Kết quả:** số liệu và biểu đồ thực nghiệm.
 - **Dữ liệu và phương pháp.**
+
+### Bật trang Hỏi đáp
+Trang này chạy mô hình ngôn ngữ Qwen3.5-4B (giấy phép Apache 2.0) ngay trên máy, câu hỏi không gửi ra ngoài.
+```
+pip install -r requirements-chat.txt
+```
+Khởi động lại ứng dụng, mở trang **Hỏi đáp** và bấm **Tải mô hình** (khoảng 2,7 GB, chỉ tải một lần). Nên có ít nhất 8 GB RAM. Mặc định chạy bằng CPU; nếu có GPU, đổi `cpu` thành `vulkan` trong `requirements-chat.txt` trước khi cài để trả lời nhanh hơn. Bản trực tuyến không bật phần này vì máy chủ miễn phí không đủ bộ nhớ.
+
+Câu trả lời dựa trên thông tin bệnh và số liệu có sẵn trong ứng dụng, nhưng mô hình nhỏ vẫn có thể trả lời sai. Mã nằm trong [`src/chat.py`](src/chat.py).
 
 Đưa lên Streamlit Community Cloud: vào https://share.streamlit.io, chọn repo này, đặt Main file path là `streamlit_app.py` rồi bấm Deploy.
 

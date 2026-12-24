@@ -3,6 +3,7 @@
 streamlit run streamlit_app.py
 """
 import hashlib
+import itertools
 import json
 import sys
 import time
@@ -17,6 +18,7 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+import chat  # noqa: E402
 from analysis import (BLUR, BRIGHT, DARK, SMALL, WHITE_BORDER, crop_leaf, entropy, flips, occlusion,  # noqa: E402
                       probs, quality, segment)
 from components import lasso, paste_image  # noqa: E402
@@ -307,6 +309,24 @@ def report(name, d, seg, p, tta, ms, top, split, roi):
     return pd.DataFrame(rows, columns=["Thông số", "Giá trị"]).to_csv(index=False, sep=";").encode("utf-8-sig")
 
 
+def summary(name, p, same, n_flips, split, each, unusual, roi, seg):
+    """Mô tả kết quả bằng lời để trang Hỏi đáp dùng làm ngữ cảnh."""
+    order = p.argsort()[::-1]
+    lines = [f"Mô hình: {name}, dự đoán trên " + ("vùng lá người dùng đã khoanh." if roi else "cả ảnh."),
+             "Xác suất: " + "; ".join(f"{NAMES[i]} {pct(float(p[i]))}" for i in order) + "."]
+    if split:
+        lines.append("Kết luận: CHƯA KẾT LUẬN ĐƯỢC vì hai mô hình bất đồng ("
+                     + "; ".join(f"{m} chọn {NAMES[int(q.argmax())]}" for m, q in each.items()) + "). Nên chụp gần một lá rồi thử lại.")
+    else:
+        lines.append(f"Kết luận: {NAMES[order[0]]}.")
+    lines.append(f"Ổn định khi lật ảnh: {same}/{n_flips} bản cho cùng dự đoán.")
+    if unusual:
+        lines.append("Cảnh báo: ảnh có nền trắng, khác ảnh huấn luyện nên kết quả kém tin cậy.")
+    if seg:
+        lines.append(f"Tổn thương ước tính theo màu: hoại tử {pct(seg['dead'])}, úa vàng {pct(seg['yellow'])}, {seg['spots']} vết.")
+    return "\n".join(f"- {t}" for t in lines)
+
+
 def page_predict():
     available = [m for m in MODELS if (WEIGHTS / f"{slug(m)}.pt").exists()]
     if not available:
@@ -321,6 +341,7 @@ def page_predict():
         name = st.selectbox("Mô hình", options, label_visibility="collapsed",
                             format_func=lambda m: f"{m} (5-fold: {pct(metrics[m]['acc'])})")
         raw, preview = choose_image()
+    st.session_state.pop("last-result", None)       # trang Hỏi đáp chỉ nói về ảnh đang mở
     if raw is None:
         with mid.container(border=True):
             st.markdown("**Bắt đầu**\n\nTải lên, dán (Ctrl+V) hoặc chụp một ảnh. Chưa có ảnh? Chọn **Ảnh mẫu**.\n\n"
@@ -397,6 +418,7 @@ def page_predict():
             tab_explain(name, available, x, p)
         with t4:
             tab_disease(top)
+    st.session_state["last-result"] = summary(name, p, same, len(tta), split, each, unusual, roi, seg)
     mid.download_button("Tải báo cáo (CSV)", report(name, d, seg, p, tta, ms, top, split, roi), "phan_tich_la_lua.csv", "text/csv",
                         icon=":material/download:", on_click="ignore", width="stretch")
     far = data["new_source"]
@@ -564,6 +586,96 @@ def page_data():
         show("preprocess.png", "Tiền xử lý và tăng cường dữ liệu")
 
 
+# ---------- trang hỏi đáp ----------
+QUESTIONS = ["Phân biệt đạo ôn và đốm nâu thế nào?", "Kết quả ảnh của tôi nghĩa là gì?", "Làm sao phòng bệnh khô vằn?",
+             "Chụp ảnh thế nào để dự đoán tốt?"]
+
+
+@st.cache_resource(max_entries=1, show_spinner="Đang nạp mô hình ngôn ngữ...")
+def get_chat(path):
+    return chat.ChatModel(path)
+
+
+def chat_facts():
+    """Số liệu của ứng dụng, viết thành câu để mô hình ngôn ngữ trích lại."""
+    data = get_metrics()
+    e, far, r = data["ensemble"], data["new_source"], data["ensemble"]["disagree"]
+    return [
+        f"Dữ liệu: {num_vn(data['n'])} ảnh từ 4 nguồn ({', '.join(SOURCE_VI[s] for s in data['sources'])}), đánh giá bằng 5-fold cross-validation theo nhóm ảnh.",
+        "Accuracy 5-fold: " + "; ".join(f"{m} {pct(v['acc'])}" for m, v in data["models"].items()) + f"; gộp {ENSEMBLE} (mặc định) {pct(e['acc'])}.",
+        "Tỷ lệ phát hiện đúng (recall) của mô hình gộp: " + "; ".join(f"{n} {pct(v)}" for n, v in zip(NAMES, e["per_class"]["recall"])) + ".",
+        f"Với ảnh từ nguồn chưa từng học, accuracy chỉ {pct(far['acc'])}; ảnh tự chụp hoặc lấy trên mạng có thể sai nhiều, nhất là đạo ôn và cháy bìa lá.",
+        f"Khi ResNet-50 và ViT-S/16 bất đồng, ứng dụng báo chưa kết luận được, vì khi đó kết quả gộp chỉ đúng {r['correct']}/{r['n']} ảnh.",
+        "Ứng dụng chỉ biết 6 nhãn trên. Bệnh khác (ví dụ vàng lùn, tungro) hoặc ảnh không phải lá lúa vẫn bị xếp vào một trong 6 nhãn.",
+        "Cách chụp tốt: một lá chiếm phần lớn khung hình, đủ nét, đủ sáng, chụp ngoài ruộng thay vì trên nền trắng.",
+        "Entropy: 0 là chắc chắn hoàn toàn, 1 là mọi nhãn có xác suất ngang nhau. Grad-CAM: vùng đỏ là vùng ảnh hưởng nhiều nhất đến dự đoán.",
+        "Tỷ lệ tổn thương được ước tính bằng ngưỡng màu, chưa đối chiếu với đo thủ công. Kết quả chỉ để tham khảo.",
+    ]
+
+
+def chat_setup():
+    """Hướng dẫn cài đặt nếu còn thiếu. Trả về đường dẫn mô hình khi đã sẵn sàng."""
+    if chat.runtime() is None:
+        st.info("Trang này chạy mô hình ngôn ngữ ngay trên máy của bạn nên cần cài thêm thư viện, sau đó khởi động lại ứng dụng:")
+        st.code("pip install -r requirements-chat.txt", language="bash")
+        st.caption("Bản trực tuyến không bật phần này vì máy chủ miễn phí không đủ bộ nhớ.")
+        return None
+    path = chat.model_path()
+    if path is None:
+        st.info(f"Cần tải mô hình {chat.MODEL_NAME} một lần (khoảng {num(chat.SIZE_GB)} GB). Sau đó có thể hỏi đáp không cần mạng.")
+        if st.button("Tải mô hình", icon=":material/download:", type="primary"):
+            try:
+                with st.spinner("Đang tải, có thể mất vài phút. Hãy giữ trang này mở..."):
+                    chat.download()
+            except Exception as e:                  # mất mạng, hết dung lượng đĩa...
+                st.error(f"Không tải được mô hình: {e}")
+                return None
+            st.rerun()
+    return path
+
+
+def page_chat():
+    head, clear = st.columns([5, 1], vertical_alignment="center")
+    head.title("Hỏi đáp về bệnh lá lúa")
+    path = chat_setup()
+    if path is None:
+        return
+    history = st.session_state.setdefault("chat", [])
+    last = st.session_state.get("last-result")
+    st.caption(f"{chat.MODEL_NAME} chạy trên máy này, câu hỏi không gửi ra ngoài. "
+               + ("Trợ lý biết kết quả của ảnh gần nhất ở trang Dự đoán. " if last else "Phân tích một ảnh ở trang Dự đoán để hỏi về kết quả của ảnh đó. ")
+               + "Câu trả lời có thể sai; hãy hỏi cán bộ kỹ thuật trước khi xử lý ruộng.")
+    question = st.chat_input("Nhập câu hỏi...", max_chars=1000) or st.session_state.pop("suggested", None)
+    if not history and not question:
+        for col, q in zip(st.columns(len(QUESTIONS)), QUESTIONS):
+            col.button(q, width="stretch", on_click=st.session_state.update, kwargs={"suggested": q})
+    if question:
+        history.append({"role": "user", "content": question})
+    if history and clear.button("Xóa hội thoại", icon=":material/delete:", width="stretch"):
+        history.clear()
+        st.rerun()
+    for m in history:
+        st.chat_message(m["role"]).markdown(m["content"])
+    if not question:
+        return
+    said = []
+
+    def keep(chunks):
+        for c in chunks:
+            said.append(c)
+            yield c
+
+    with st.chat_message("assistant"):
+        try:
+            model = get_chat(path)
+            answer = keep(model.stream(chat.system_prompt(INFO, EN, chat_facts(), last), history))
+            with st.spinner("Đang soạn câu trả lời..."):
+                first = next(answer, "")
+            st.write_stream(itertools.chain([first], answer))
+        finally:                                    # giữ phần đã trả lời kể cả khi người dùng ngắt giữa chừng
+            history.append({"role": "assistant", "content": "".join(said) or "(Chưa có câu trả lời. Hãy hỏi lại.)"})
+
+
 # Giữ mỗi trang trong một màn hình: thu nhỏ khoảng cách, giới hạn chiều cao ảnh theo màn hình.
 CSS = """<style>
 .block-container{max-width:1700px;padding:3.85rem 1.5rem .25rem}
@@ -582,5 +694,6 @@ CSS = """<style>
 st.set_page_config(page_title="Phân loại bệnh lá lúa", page_icon="🌾", layout="wide")
 st.html(CSS)
 st.navigation([st.Page(page_predict, title="Dự đoán", icon=":material/image_search:", default=True),
+               st.Page(page_chat, title="Hỏi đáp", icon=":material/chat:", url_path="hoi-dap"),
                st.Page(page_results, title="Kết quả", icon=":material/bar_chart:", url_path="ket-qua"),
                st.Page(page_data, title="Dữ liệu và phương pháp", icon=":material/dataset:", url_path="du-lieu")], position="top").run()
