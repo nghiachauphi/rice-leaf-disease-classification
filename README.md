@@ -29,12 +29,14 @@ streamlit run streamlit_app.py
 | [IoT-RiceMobileNet](https://huggingface.co/datasets/Project-AgML/rice_leaf_disease_classification_bd) (Masud và cộng sự, 2026) | 520 | CC BY 4.0 | `dataset_ngoai/iot/` |
 | [Rice Leaf Diseases](https://archive.ics.uci.edu/dataset/486/rice+leaf+diseases) (UCI) | 80, chỉ để kiểm tra | CC BY 4.0 | `dataset_ngoai/uci/` |
 
-Repo không chứa các bộ ảnh này, chỉ có 6 ảnh mẫu đã thu nhỏ trong `samples/` (khô vằn từ Kaggle, đạo ôn từ Sethy, bạc lá và lá khỏe từ RiceLeafBD, đốm nâu và cháy bìa lá từ IoT-RiceMobileNet) và các hình minh họa trong `results/`.
+Repo có sẵn 1.729 ảnh trong `dataset_ngoai/` (376 MB): các ảnh đã dùng của Sethy, RiceLeafBD, IoT-RiceMobileNet và UCI. Đây là một phần của các bộ gốc, thuộc về các tác giả nêu trong bảng, đăng lại theo giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Nội dung ảnh giữ nguyên; riêng ảnh IoT-RiceMobileNet được xuất từ file parquet và đặt lại tên. Bộ Kaggle không kèm theo vì chưa rõ giấy phép, cần tải từ liên kết trong bảng.
+
+Thư mục `samples/` có 6 ảnh mẫu đã thu nhỏ (khô vằn từ Kaggle, đạo ôn từ Sethy, bạc lá và lá khỏe từ RiceLeafBD, đốm nâu và cháy bìa lá từ IoT-RiceMobileNet).
 
 ## Huấn luyện lại
 Cách đọc, làm sạch và chia dữ liệu: [docs/XU_LY_DU_LIEU.md](docs/XU_LY_DU_LIEU.md).
 
-1. Tải các bộ ảnh ở bảng trên và giải nén vào đúng thư mục. Thư mục con của từng nhãn được khai báo trong `SOURCES` ở [`src/data.py`](src/data.py). Riêng IoT-RiceMobileNet là một file parquet: xuất ảnh ở dòng thứ n (tính từ 0) thành `dataset_ngoai/iot/<nhãn>/<n, 4 chữ số>.jpg`.
+1. Tải bộ Kaggle ở bảng trên và giải nén vào `dataset_kaggle/`. Như vậy là đủ để chạy `train.py` với `splits.csv` có sẵn. Chỉ khi muốn chạy lại `make_splits.py` từ đầu mới cần tải đủ các bộ gốc. Thư mục con của từng nhãn được khai báo trong `SOURCES` ở [`src/data.py`](src/data.py). Riêng IoT-RiceMobileNet là một file parquet: xuất ảnh ở dòng thứ n (tính từ 0) thành `dataset_ngoai/iot/<nhãn>/<n, 4 chữ số>.jpg`.
 2. `requirements.txt` cài PyTorch bản CPU. Nếu có GPU, cài PyTorch theo https://pytorch.org.
 3. Chạy trong thư mục `src`:
 ```

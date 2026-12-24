@@ -16,5 +16,5 @@ Thumbs.db
 # bộ Kaggle 6 nhãn (1 GB), tải theo README
 dataset_kaggle/
 
-# ảnh bổ sung CC BY 4.0 (Sethy, RiceLeafBD), tải theo README
+# bộ gốc đầy đủ; riêng các ảnh đã dùng (CC BY 4.0) được thêm bằng git add -f
 dataset_ngoai/
