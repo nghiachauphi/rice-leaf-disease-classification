@@ -1,8 +1,8 @@
-# 100 câu hỏi đáp về bệnh lá lúa
+# 154 câu hỏi đáp về bệnh lá lúa
 
 Trang **Hỏi đáp** của ứng dụng đọc trực tiếp file này. Mỗi dòng `##` là một chủ đề, mỗi dòng `###` là một câu hỏi, phần bên dưới là câu trả lời. Sửa hoặc thêm câu hỏi ở đây rồi khởi động lại ứng dụng.
 
-Số liệu về mô hình lấy từ [`results/metrics.json`](../results/metrics.json); nếu huấn luyện lại thì cần cập nhật các câu có số liệu.
+Số liệu về mô hình lấy từ [`results/metrics.json`](../results/metrics.json); nếu huấn luyện lại thì cần cập nhật các câu có số liệu. Các chủ đề **Báo cáo 1–4** đi theo từng mục của [báo cáo Word](../Bao_cao_Phan_loai_benh_la_lua.docx); sửa báo cáo thì sửa cả ở đây.
 
 ## Kiến thức chung
 
@@ -567,7 +567,7 @@ pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
 
-Trọng số mô hình đã có sẵn trong thư mục `weights/`. Sau khi cài xong, phần dự đoán và 100 câu hỏi này dùng được mà không cần mạng.
+Trọng số mô hình đã có sẵn trong thư mục `weights/`. Sau khi cài xong, phần dự đoán và bộ câu hỏi này dùng được mà không cần mạng.
 
 ## Mô hình và dữ liệu
 
@@ -670,6 +670,463 @@ Hãy chụp **3–5 lá** ở nhiều chỗ trong ruộng. Nếu phần lớn c�
 **Không.** Ứng dụng chỉ biết 6 nhãn, chỉ nhìn một ảnh, và không biết giống lúa, thời tiết, phân bón hay tình hình cả ruộng. Trên nguồn ảnh mới, thử nghiệm chỉ đúng 53,3%.
 
 Hãy dùng ứng dụng để có hướng kiểm tra ban đầu và để tìm hiểu về bệnh, rồi xác nhận với cán bộ kỹ thuật trước khi phun thuốc hoặc xử lý cả ruộng.
+
+## Báo cáo 1: Đặt vấn đề
+
+### Mục 1.1: Vì sao chọn đề tài phân loại bệnh lá lúa?
+- Lúa là cây lương thực chủ lực. Năm 2025 Việt Nam xuất khẩu hơn 8 triệu tấn gạo, khoảng 4,1 tỷ USD.
+- Sâu và bệnh hại ước tính làm mất khoảng **25–41%** sản lượng lúa toàn cầu.
+- Phần lớn bệnh thể hiện triệu chứng đầu tiên trên lá, nhưng chẩn đoán bằng mắt tốn công, phụ thuộc người quan sát và dễ nhầm.
+
+Mô hình học sâu nhận diện bệnh từ ảnh có thể hỗ trợ chẩn đoán nhanh và nhất quán hơn.
+
+### Mục 1.1: Các nghiên cứu trước đạt kết quả thế nào?
+| Nghiên cứu | Phương pháp | Accuracy |
+|---|---|---|
+| Prajapati và cộng sự | Đặc trưng màu, hình dạng, kết cấu + SVM | 73,33% (kiểm tra) |
+| Mehnaz và Islam | So sánh CNN, Transformer, SVM | 91,50% (ResNet-50) |
+| Nguyễn Đình Công | CNN gọn nhẹ trên điện thoại | 99,21% |
+| Vũ Huy Lượng, Nguyễn Thị Mai Phương | K-means lọc dữ liệu + MobileNetV3 | 87,69% |
+| Luu và cộng sự | ResNet50, MobileNetV3 | 100% |
+
+Các con số này **không so sánh trực tiếp được** với nhau hay với đề tài, vì dữ liệu, số lớp và cách chia tập kiểm tra đều khác.
+
+### Mục 1.1: Đề tài khác gì so với các nghiên cứu trước?
+Kết quả các nghiên cứu trước chênh lệch lớn, từ 73% đến 100%, và phụ thuộc nhiều vào cách đánh giá. Vì vậy đề tài chú trọng **quy trình đánh giá**:
+
+- Không dùng ảnh tăng cường để kiểm tra.
+- Ảnh chụp cùng một lá không nằm ở cả tập huấn luyện lẫn tập kiểm tra.
+- Đo riêng mức accuracy bị thổi phồng khi chia dữ liệu ngẫu nhiên.
+- Thử mô hình trên một nguồn ảnh không dùng khi huấn luyện.
+
+### Mục 1.1: Vì sao dùng bốn bộ dữ liệu thay vì một?
+Ban đầu nhóm chỉ dùng bộ Kaggle: accuracy đạt 77,5% khi kiểm định chéo, nhưng chỉ đúng **45,6%** trên ảnh của một nguồn khác. Vì vậy nhóm bổ sung Sethy, RiceLeafBD và IoT-RiceMobileNet để ảnh đa dạng hơn về nơi chụp, máy ảnh và cách chụp.
+
+Phần lớn ảnh chụp ngoài ruộng, nền phức tạp, sát với thực tế, và có cả lớp lá khỏe.
+
+### Mục 1.2: Mục tiêu, đầu vào và đầu ra của bài toán là gì?
+- **Đầu vào:** một ảnh màu RGB chụp lá lúa.
+- **Đầu ra:** xác suất của 6 lớp; lớp có xác suất cao nhất là kết quả.
+- **Loại bài toán:** phân loại ảnh đa lớp, mỗi ảnh thuộc đúng một lớp.
+
+Các mục tiêu thực nghiệm:
+
+1. So sánh CNN, ResNet, EfficientNet và Vision Transformer trên cùng dữ liệu và quy trình.
+2. Đạt accuracy cao hơn rõ rệt mức cơ sở 27,7%.
+3. Tìm lớp khó nhất, các cặp hay nhầm và nguyên nhân.
+4. Đo mức accuracy bị thổi phồng khi chia ngẫu nhiên.
+5. Đo accuracy trên nguồn ảnh mới.
+
+### Mục 1.2: Mức cơ sở 27,7% là gì?
+Là accuracy khi **luôn đoán lớp đông nhất** (đốm nâu) mà không cần nhìn ảnh: 698 / 2.516 = 27,7%.
+
+Mô hình phải vượt xa mức này mới chứng tỏ đã học được gì. Cả bốn mô hình đều đạt, thấp nhất là CNN với 71,7%.
+
+### Mục 1.3: Đề tài đã thực hiện những công việc gì?
+1. **Dữ liệu:** gộp bốn bộ, bỏ ảnh tăng cường sẵn, bản xoay, lật, ảnh hỏng và ảnh trùng; gom nhóm ảnh gần giống.
+2. **Mô hình:** một CNN tự thiết kế và ba mô hình học chuyển giao (ResNet-50, EfficientNet-B0, ViT-S/16).
+3. **Huấn luyện và đánh giá:** 5-fold cross-validation theo nhóm ảnh.
+4. **Phân tích:** từng lớp, confusion matrix, kiểm định thống kê, Grad-CAM, ảnh sai, cách chia dữ liệu, gộp mô hình và nguồn ảnh mới.
+
+### Mục 1.4: Đề tài có ý nghĩa gì?
+- **Khoa học:** so sánh các kiến trúc học sâu khi dữ liệu ít, và đo được cách chia dữ liệu làm thay đổi kết quả đến mức nào.
+- **Ứng dụng:** là bước đầu cho công cụ hỗ trợ chẩn đoán trên điện thoại, giúp nông dân có thông tin tham khảo sớm.
+
+Mô hình chỉ **hỗ trợ**, không thay thế kết luận của cán bộ bảo vệ thực vật.
+
+## Báo cáo 2: Phương pháp nghiên cứu
+
+### Mục 2.1: Dữ liệu được làm sạch như thế nào?
+Từ 10.139 ảnh thuộc 6 nhãn, còn lại **2.516 ảnh gốc**:
+
+1. Bỏ 2.931 ảnh `aug_…` của Kaggle, vì đó là bản biến đổi sẵn của ảnh gốc.
+2. Bỏ 31 ảnh trùng tuyệt đối trong bộ Kaggle bằng mã MD5.
+3. Ở ba bộ còn lại, bỏ bản xoay, lật và ảnh gần trùng bằng độ tương đồng đặc trưng.
+4. Bỏ ảnh cùng nhóm với bộ ảnh nền trắng dùng để kiểm tra.
+
+Bộ Sethy giảm nhiều nhất: 4.624 ảnh còn 204, vì phần lớn là bản xoay và lật.
+
+### Mục 2.1: Ảnh gần giống nhau được gom nhóm thế nào?
+Mỗi ảnh được đổi thành vector đặc trưng của EfficientNet-B0 (ImageNet), lấy trung bình trên 8 bản xoay và lật, rồi so bằng cosine:
+
+- **Từ 0,96:** coi là cùng một ảnh; ở ba bộ mới chỉ giữ bản có độ phân giải cao nhất.
+- **Từ 0,92**, hoặc chụp cách nhau **không quá 10 giây:** xếp cùng nhóm.
+
+Kết quả là 2.516 ảnh thuộc **1.670 nhóm**. Hai ngưỡng này được chọn bằng cách quan sát các cặp ảnh, đây là một hạn chế của đề tài.
+
+### Mục 2.1: Mỗi vòng kiểm định chéo chia dữ liệu ra sao?
+| Tập | Số ảnh | Vai trò |
+|---|---|---|
+| Train | 1.426–1.569 (khoảng 60%) | Cập nhật trọng số |
+| Validation | 472–547 (khoảng 20%) | Chọn epoch tốt nhất |
+| Test | 472–547 (khoảng 20%) | Đánh giá, không dùng khi huấn luyện |
+
+Nhóm dùng `StratifiedGroupKFold`: mỗi nhóm ảnh chỉ nằm trong một phần, còn tỷ lệ lớp và nguồn được giữ gần đều. Sau 5 vòng, mỗi ảnh được kiểm tra đúng một lần.
+
+### Mục 2.1: Dữ liệu mất cân bằng được xử lý thế nào?
+Đốm nâu có 698 ảnh, cháy bìa lá chỉ 170, chênh khoảng 4 lần.
+
+- **Biện pháp chính:** hàm mất mát cross-entropy có **trọng số lớp**. Đoán sai lớp ít ảnh bị phạt nặng hơn (mục 2.4).
+- **Hỗ trợ:** chia dữ liệu phân tầng để mỗi phần có tỷ lệ lớp gần nhau, và báo cáo F1 macro bên cạnh accuracy.
+
+Nhóm **không dùng** oversampling, undersampling hay focal loss. Biện pháp này chỉ giảm nhẹ vấn đề: với mô hình gộp, F1 của cháy bìa lá là 73,6%, còn đốm nâu là 91,3%.
+
+### Mục 2.2: Ảnh được tiền xử lý thế nào trước khi vào mô hình?
+1. Đổi kích thước về **224×224**, kênh màu RGB.
+2. Đưa giá trị điểm ảnh về khoảng 0–1.
+3. Chuẩn hóa theo trung bình và độ lệch chuẩn của **ImageNet**, vì ba mô hình học chuyển giao đã học với cách chuẩn hóa này.
+
+Nhãn được mã hóa thành số từ 0 đến 5. Ứng dụng web dùng đúng các bước này khi dự đoán.
+
+### Mục 2.2: Tăng cường dữ liệu gồm những phép nào?
+Chỉ áp dụng cho tập **train**, sinh ngẫu nhiên lại ở mỗi epoch:
+
+- Cắt ngẫu nhiên, giữ 70–100% diện tích
+- Lật ngang và lật dọc
+- Xoay ±15°
+- Đổi độ sáng, tương phản, bão hòa ±20%
+- Đổi sắc độ rất ít (±2%), vì màu vết bệnh là dấu hiệu chẩn đoán
+
+Các phép này áp dụng như nhau cho mọi lớp, nên **không phải** biện pháp cân bằng dữ liệu.
+
+### Mục 2.2: Vì sao không tách lá khỏi nền?
+Nền ruộng cũng có màu xanh nên không tách lá đáng tin cậy được bằng ngưỡng màu. Mô hình nhận toàn bộ khung hình và phải tự học cách bỏ qua nền.
+
+Mặt trái là ở một số ảnh, mô hình dựa vào bối cảnh thay vì vết bệnh (mục 3.4).
+
+### Mục 2.2: Nhóm ảnh lẫn nhãn là gì?
+Có **17 nhóm (265 ảnh)** gồm các ảnh rất giống nhau hoặc chụp gần như cùng lúc nhưng lại mang nhãn khác nhau. Nguyên nhân có thể là lá mắc nhiều bệnh, nhiều lá được chụp liền nhau, hoặc nhãn chưa chính xác.
+
+Nhóm giữ nguyên nhãn gốc. ViT-S/16 chỉ đúng **44,5%** trên các ảnh này, còn 2.251 ảnh còn lại đúng **91,2%**.
+
+### Mục 2.3: Bốn mô hình khác nhau thế nào?
+| Mô hình | Tham số | Khởi tạo | Ý tưởng chính |
+|---|---|---|---|
+| CNN tự xây dựng | 0,39 triệu | Ngẫu nhiên | Tích chập cục bộ, mạng nông |
+| ResNet-50 | 23,52 triệu | ImageNet-1k | Kết nối tắt, mạng sâu |
+| EfficientNet-B0 | 4,02 triệu | ImageNet-1k | MBConv, co giãn cân đối |
+| ViT-S/16 | 21,60 triệu | ImageNet-1k | Tự chú ý trên các mảnh ảnh |
+
+### Mục 2.3: CNN tự xây dựng có cấu trúc thế nào?
+Gồm **4 khối** Conv 3×3 – BatchNorm – ReLU – MaxPool với 32, 64, 128 và 256 kênh, sau đó là gộp trung bình toàn cục, dropout 0,3 và lớp phân loại.
+
+Mô hình học từ đầu, đóng vai trò **đối chứng** để biết có thực sự cần học chuyển giao hay không.
+
+### Mục 2.3: Kết nối tắt trong ResNet-50 có tác dụng gì?
+Mỗi khối chỉ học phần dư F(x) và cho đầu ra **F(x) + x**. Phần x đi thẳng qua khối, nên gradient truyền được qua nhiều lớp và mạng 50 lớp vẫn huấn luyện ổn định.
+
+### Mục 2.3: ViT-S/16 xử lý ảnh như thế nào?
+Ảnh 224×224 được chia thành **196 mảnh 16×16** (14×14 mảnh), mỗi mảnh như một "từ" đưa vào Transformer. Cơ chế tự chú ý cho phép mọi mảnh trao đổi thông tin trực tiếp, nên mô hình nhìn được vết bệnh trên toàn lá ngay từ lớp đầu.
+
+CNN thì ngược lại, nhìn từng vùng nhỏ rồi mới mở rộng dần.
+
+### Mục 2.4: Các tham số huấn luyện là gì?
+| Tham số | CNN | Ba mô hình học chuyển giao |
+|---|---|---|
+| Số epoch | 40 | 20 |
+| Batch size | 12 | 12 |
+| Tối ưu | AdamW, weight decay 0,05 | AdamW, weight decay 0,05 |
+| Tốc độ học thân mạng | 0,001 | 0,0001 |
+| Tốc độ học lớp phân loại | 0,001 | 0,001 |
+| Lịch giảm tốc độ học | Cosine | Cosine |
+| Làm trơn nhãn | 0,1 | 0,1 |
+
+Thân mạng đã học sẵn nên dùng tốc độ học nhỏ hơn 10 lần, để không làm mất kiến thức từ ImageNet. Epoch được chọn theo **validation loss thấp nhất**.
+
+### Mục 2.4: Trọng số lớp được tính thế nào?
+**Trọng số của lớp = N / (6 × n)**, với N là số ảnh train, n là số ảnh train của lớp đó. Ví dụ ở vòng 1 (N = 1.426):
+
+| Lớp | Ảnh train | Trọng số |
+|---|---|---|
+| Đốm nâu | 422 | 0,56 |
+| Bạc lá | 305 | 0,78 |
+| Lá khỏe | 266 | 0,89 |
+| Khô vằn | 171 | 1,39 |
+| Đạo ôn | 159 | 1,49 |
+| Cháy bìa lá | 103 | **2,31** |
+
+Trọng số chỉ tính trên tập train của từng vòng nên không rò rỉ thông tin từ tập test. Đoạn mã nằm ở hàm `run` trong `src/train.py`. Nhóm chưa chạy đối chứng không dùng trọng số, nên chưa biết nó giúp tăng bao nhiêu.
+
+### Mục 2.4: Vì sao không dùng oversampling?
+Oversampling lặp lại ảnh của lớp ít nên dễ quá khớp. Undersampling thì bỏ bớt ảnh, trong khi dữ liệu vốn đã ít. Trọng số lớp giữ nguyên dữ liệu và cài đặt đơn giản.
+
+Đây là lựa chọn thiết kế; nhóm chưa chạy thí nghiệm so sánh các cách này.
+
+### Mục 2.4: F1 macro và AUC được tính thế nào?
+Với mỗi lớp:
+
+- **Precision** = TP / (TP + FP)
+- **Recall** = TP / (TP + FN)
+- **F1** = 2 × Precision × Recall / (Precision + Recall)
+
+**F1 macro** là trung bình cộng F1 của 6 lớp, nên lớp ít ảnh cũng quan trọng như lớp nhiều ảnh. **AUC** tính theo kiểu một lớp so với phần còn lại, rồi lấy trung bình 5 vòng.
+
+### Mục 2.4: Khoảng tin cậy 95% được tính thế nào?
+Bằng **bootstrap theo nhóm ảnh**: lấy mẫu lại các nhóm (có hoàn lại) 5.000 lần, mỗi lần tính accuracy, rồi lấy khoảng chứa 95% giá trị ở giữa.
+
+Lấy mẫu theo nhóm chứ không theo từng ảnh, vì các ảnh cùng một lá không độc lập với nhau. Ví dụ ViT-S/16 đạt 86,3%, khoảng tin cậy 80,6–90,6%.
+
+## Báo cáo 3: Kết quả và thảo luận
+
+### Mục 3.1: Kết quả chung của bốn mô hình thế nào?
+| Mô hình | Accuracy | Khoảng tin cậy 95% | F1 macro | AUC |
+|---|---|---|---|---|
+| ViT-S/16 | **86,3%** | 80,6–90,6% | 82,8% | 0,961 |
+| ResNet-50 | 85,3% | 79,6–89,5% | 82,6% | 0,962 |
+| EfficientNet-B0 | 73,4% | 67,9–78,1% | 69,9% | 0,928 |
+| CNN | 71,7% | 66,7–76,5% | 68,4% | 0,917 |
+
+Ở hai mô hình dẫn đầu, F1 macro thấp hơn accuracy khoảng 3 điểm, vì các lớp ít ảnh bị nhận diện kém hơn.
+
+### Mục 3.1: Kiểm định McNemar dùng để làm gì?
+Để biết chênh lệch giữa hai mô hình là **thật hay chỉ do ngẫu nhiên**. Kiểm định này phù hợp vì các mô hình cùng dự đoán trên đúng 2.516 ảnh.
+
+Cách làm là bỏ qua ảnh cả hai cùng đúng hoặc cùng sai, chỉ xét ảnh mà **đúng một mô hình** đoán đúng. Nếu hai mô hình ngang nhau, số ảnh này sẽ chia gần đều cho hai bên.
+
+| Cặp (A và B) | Chỉ A đúng | Chỉ B đúng | p |
+|---|---|---|---|
+| ResNet-50 và ViT-S/16 | 122 | 146 | 0,16 |
+| CNN và EfficientNet-B0 | 289 | 332 | 0,09 |
+| CNN và ResNet-50 | 112 | 454 | < 0,001 |
+| CNN và ViT-S/16 | 101 | 467 | < 0,001 |
+| ResNet-50 và EfficientNet-B0 | 396 | 97 | < 0,001 |
+| EfficientNet-B0 và ViT-S/16 | 98 | 421 | < 0,001 |
+
+Vậy ResNet-50 và ViT-S/16 đều hơn hai mô hình còn lại, nhưng chưa đủ bằng chứng để nói mô hình nào trong hai mô hình này tốt hơn.
+
+### Mục 3.1: Giá trị p = 0,16 được tính thế nào?
+Giống bài toán tung đồng xu 268 lần:
+
+1. Có 122 + 146 = **268** ảnh mà chỉ một mô hình đúng. Nếu hai mô hình ngang nhau, mỗi bên đúng khoảng 134 ảnh.
+2. Theo phân phối nhị thức B(268; 0,5), xác suất một bên chỉ đúng 122 ảnh hoặc ít hơn là khoảng 0,08.
+3. Tính cả hai phía: p = 2 × 0,08 = **0,16**.
+
+Kiểm tra lại bằng phân phối chuẩn: z = (12 − 0,5) / √67 ≈ 1,40, chưa vượt 1,96 nên không đạt mức ý nghĩa 5%.
+
+Trong mã nguồn: `binomtest(122, 268).pvalue`.
+
+### Mục 3.1: p = 0,16 có nghĩa là hai mô hình bằng nhau không?
+**Không.** Nó chỉ có nghĩa là chưa đủ bằng chứng để nói chúng khác nhau.
+
+Cũng không nên nói "có 16% khả năng hai mô hình bằng nhau". p là xác suất gặp mức chênh lệch như vậy hoặc lớn hơn, **khi giả sử** hai mô hình ngang nhau.
+
+### Mục 3.1: Kiểm định McNemar có hạn chế gì?
+- Kiểm định giả định các ảnh **độc lập**, trong khi dữ liệu có nhiều ảnh gần giống nhau, nên p chỉ mang tính tham khảo.
+- Nhóm so sánh 6 cặp mà chưa hiệu chỉnh. Nếu dùng hiệu chỉnh Bonferroni với ngưỡng 0,05 / 6 ≈ 0,008, các kết luận vẫn giữ nguyên.
+
+### Mục 3.1: Kết quả giữa các vòng có ổn định không?
+Dao động khá nhiều. ViT-S/16 từ 78,5% đến 89,4%, ResNet-50 từ 78,1% đến 90,1%. Vòng 2 thấp nhất ở cả bốn mô hình.
+
+Nếu chỉ chia dữ liệu một lần, kết luận sẽ phụ thuộc nhiều vào may rủi. Đó là lý do cần kiểm định chéo.
+
+### Mục 3.1: Vì sao EfficientNet-B0 có kết quả thấp?
+Mô hình đạt 92,9% trên tập train nhưng chỉ khoảng 74% trên validation, dấu hiệu của **quá khớp**. Một nguyên nhân có thể là tốc độ học và số epoch dùng chung chưa phù hợp với kiến trúc này.
+
+Kết quả chỉ phản ánh cấu hình đã thử, không có nghĩa EfficientNet nói chung kém hơn.
+
+### Mục 3.1: Thời gian huấn luyện và dự đoán của mỗi mô hình?
+| Mô hình | Huấn luyện mỗi vòng (GPU) | Dự đoán (CPU) |
+|---|---|---|
+| CNN | 589 giây | 7 ms/ảnh |
+| EfficientNet-B0 | 711 giây | 15 ms/ảnh |
+| ResNet-50 | 847 giây | 32 ms/ảnh |
+| ViT-S/16 | 414 giây | 36 ms/ảnh |
+
+Hai mô hình được huấn luyện song song trên một GPU, nên thời gian dài hơn khi chạy riêng.
+
+### Mục 3.2: Confusion matrix cho biết điều gì?
+Mỗi hàng là nhãn thật, mỗi cột là nhãn dự đoán; đường chéo là số ảnh đúng. ViT-S/16 sai 345 ảnh, nhầm nhiều nhất là:
+
+- **Bạc lá và đạo ôn:** 79 lỗi (23% tổng số lỗi)
+- **Đốm nâu và đạo ôn:** 53 lỗi
+- **Bạc lá và cháy bìa lá:** 50 lỗi
+
+Đạo ôn được nhận đúng 192/283 ảnh; 30 ảnh bị đoán thành bạc lá và 30 ảnh thành đốm nâu.
+
+### Mục 3.3: Lớp nào dễ và lớp nào khó nhận diện nhất?
+Theo F1 của ViT-S/16:
+
+| Lớp | Precision | Recall | F1 |
+|---|---|---|---|
+| Lá khỏe | 95,2% | 98,9% | **97,0%** |
+| Đốm nâu | 90,7% | 91,0% | 90,8% |
+| Khô vằn | 88,3% | 93,0% | 90,6% |
+| Bạc lá | 84,9% | 80,5% | 82,6% |
+| Đạo ôn | 69,8% | 67,8% | 68,8% |
+| Cháy bìa lá | 67,1% | 67,1% | **67,1%** |
+
+Lá khỏe và khô vằn có hình thái riêng. Đạo ôn và cháy bìa lá ít ảnh, và nhiều ảnh là lá vàng có mảng nâu, giống các bệnh khác.
+
+### Mục 3.3: Ít ảnh có phải nguyên nhân duy nhất làm một lớp khó nhận diện?
+**Không.** Đạo ôn (283 ảnh) và khô vằn (284 ảnh) có số ảnh gần bằng nhau, nhưng F1 của ViT-S/16 là 68,8% so với 90,6%.
+
+Độ giống nhau giữa các triệu chứng, chất lượng nhãn và số nguồn ảnh cũng ảnh hưởng. Khô vằn chỉ có một nguồn, nên kết quả cao của lớp này chưa được kiểm chứng trên nguồn khác.
+
+### Mục 3.4: Grad-CAM cho thấy mô hình nhìn vào đâu?
+- Ở ảnh khô vằn đoán đúng, vùng nóng **trùng vết bệnh**.
+- Ở ảnh bạc lá và đạo ôn đoán đúng với độ tin cậy 99–100%, phần lớn vùng nóng lại nằm trên **các lá phía sau**.
+
+Vậy ở một số ảnh, mô hình dựa vào bối cảnh chụp thay vì triệu chứng. Một dự đoán đúng chưa chắc dựa trên lý do đúng.
+
+### Mục 3.4: Những ảnh nào mô hình sai với độ tin cậy cao?
+Trong 14 ảnh sai có độ tin cậy cao nhất của ViT-S/16 (mỗi nhóm lấy một ảnh), 10 ảnh thuộc bộ Kaggle và 8 ảnh liên quan đến đạo ôn:
+
+- **7 ảnh** bị đoán thành cháy bìa lá, phần lớn là lá ngả vàng, khô ở chóp hoặc mép.
+- **2 ảnh** đốm nâu bị đoán thành đạo ôn.
+- **5 ảnh** là các lỗi khác.
+
+Cả 14 ảnh đều có độ tin cậy trên 90%, nên **không thể chỉ dựa vào độ tin cậy** để loại dự đoán sai. Có 184 ảnh bị cả ba mô hình học chuyển giao đoán sai, nên được chuyên gia xem lại nhãn trước tiên.
+
+### Mục 3.5: Cách chia dữ liệu ảnh hưởng thế nào đến kết quả?
+Cùng ViT-S/16, cùng 2.516 ảnh và cùng tham số, chỉ khác cách chia:
+
+| Cách chia | Accuracy | F1 macro |
+|---|---|---|
+| Theo nhóm ảnh | 86,3% | 82,8% |
+| Ngẫu nhiên | 92,4% | 90,7% |
+
+Chia ngẫu nhiên làm accuracy cao hơn **6,1 điểm**, chủ yếu vì mô hình được kiểm tra trên những lá đã gặp khi học. Đây gọi là **rò rỉ dữ liệu**. Khi chỉ dùng bộ Kaggle, mức chênh là 16,1 điểm.
+
+### Mục 3.6: Gộp hai mô hình bằng trung bình xác suất là thế nào?
+1. ResNet-50 và ViT-S/16 cùng dự đoán một ảnh, mỗi mô hình cho 6 xác suất.
+2. Lấy trung bình từng lớp: **P = (P của ResNet + P của ViT) / 2**.
+3. Chọn lớp có P cao nhất.
+
+Ví dụ một ảnh **bạc lá** trong tập kiểm tra:
+
+| Lớp | ResNet-50 | ViT-S/16 | Trung bình |
+|---|---|---|---|
+| Bạc lá | 9,7% | **62,5%** | **36,1%** |
+| Đạo ôn | **40,0%** | 19,1% | 29,5% |
+| Cháy bìa lá | 18,9% | 10,6% | 14,8% |
+| Đốm nâu | 21,0% | 1,6% | 11,3% |
+| Khô vằn | 8,6% | 4,9% | 6,7% |
+| Lá khỏe | 1,9% | 1,3% | 1,6% |
+
+ResNet-50 đoán sai nhưng không chắc chắn, ViT đoán đúng và chắc chắn hơn, nên kết quả gộp là đúng. Cách này không cần huấn luyện thêm.
+
+### Mục 3.6: Gộp mô hình cải thiện được bao nhiêu?
+| Cách dự đoán | Accuracy | F1 macro | p so với ViT-S/16 |
+|---|---|---|---|
+| ViT-S/16 | 86,3% | 82,8% | – |
+| ResNet-50 + ViT-S/16 | **87,4%** | 84,6% | 0,012 |
+| Thêm CNN | 87,1% | 84,7% | 0,080 |
+| Thêm EfficientNet-B0 | 87,5% | 85,2% | 0,013 |
+| Cả bốn mô hình | 86,9% | 84,6% | 0,230 |
+
+Thêm EfficientNet-B0 chỉ đúng thêm 3 ảnh, nên nhóm chọn cách gộp hai mô hình vì đơn giản và nhanh hơn.
+
+Mức tăng này nhỏ và cần hiểu thận trọng, vì nhóm chọn cách gộp trên chính các ảnh dùng để đánh giá.
+
+### Mục 3.6: Vì sao không bỏ phiếu theo đa số?
+Chỉ có hai mô hình, nên khi bất đồng sẽ hòa 1–1. Lấy trung bình xác suất tính đến cả **mức chắc chắn** của từng mô hình.
+
+Dù vậy, trong 321 ảnh mà hai mô hình bất đồng, kết quả gộp chỉ đúng 173 ảnh (53,9%). Vì thế ứng dụng báo **Chưa kết luận được** ở trường hợp này.
+
+### Mục 3.7: Kết quả theo từng nguồn ảnh thế nào?
+Mô hình gộp, 5-fold:
+
+| Nguồn | Số ảnh | Accuracy | Bạc lá nhận đúng |
+|---|---|---|---|
+| RiceLeafBD | 925 | 97,1% | 318/334 |
+| Sethy | 204 | 95,6% | 59/63 |
+| IoT-RiceMobileNet | 520 | 83,8% | 63/72 |
+| Kaggle | 867 | **77,2%** | 20/89 |
+
+Accuracy chung 87,4% cao một phần vì các nguồn thêm vào dễ hơn bộ Kaggle.
+
+### Mục 3.7: Vì sao bạc lá của bộ Kaggle bị nhận sai nhiều?
+Ảnh bạc lá của Kaggle thường là **lá vàng khô có mảng nâu**, còn ở ba nguồn kia thường là **vệt khô xám trắng dọc mép lá**. Mô hình chỉ nhận đúng 20/89 ảnh bạc lá Kaggle và đoán 47 ảnh thành đạo ôn.
+
+Các nguồn có thể đã gán nhãn theo tiêu chí khác nhau. Điều này cần chuyên gia xác nhận.
+
+### Mục 3.7: Mô hình được thử trên nguồn ảnh mới thế nào?
+Nhóm bỏ toàn bộ ảnh **IoT-RiceMobileNet** và ảnh gần giống chúng khỏi tập huấn luyện, huấn luyện lại ResNet-50 và ViT-S/16, rồi thử mô hình gộp trên 520 ảnh này:
+
+| Mô hình được học từ | Accuracy trên 520 ảnh IoT |
+|---|---|
+| Chỉ Kaggle | 45,6% |
+| Kaggle, Sethy, RiceLeafBD | **53,3%** |
+| Cả bốn nguồn, có IoT (5-fold) | 83,8% |
+
+Thêm nguồn dữ liệu có ích, nhưng ảnh từ nguồn lạ vẫn khó hơn nhiều. Với ảnh người dùng tự chụp, khoảng 53% là ước lượng thực tế hơn 87,4%.
+
+### Mục 3.7: Trên nguồn ảnh mới, lớp nào bị nhầm nhiều nhất?
+| Lớp | Chỉ học Kaggle | Học ba nguồn | Hay bị nhầm thành |
+|---|---|---|---|
+| Lá khỏe | 91/91 | 91/91 | – |
+| Đốm nâu | 113/138 | 118/138 | Bạc lá (12 ảnh) |
+| Bạc lá | 4/72 | 38/72 | Lá khỏe (27 ảnh) |
+| Đạo ôn | 4/125 | 17/125 | Đốm nâu (78 ảnh) |
+| Cháy bìa lá | 25/94 | 13/94 | Bạc lá (44 ảnh) |
+
+Cột cuối tính cho mô hình học ba nguồn. Cháy bìa lá giảm, có thể một phần vì hai nguồn thêm vào không có ảnh của lớp này.
+
+### Mục 3.7: Vì sao accuracy giảm mạnh trên nguồn ảnh mới?
+Đây là hiện tượng **lệch miền dữ liệu** (domain shift): nguồn mới khác về máy ảnh, ánh sáng, nền, cách chụp và có thể cả tiêu chí gán nhãn. Mô hình học một phần đặc điểm riêng của từng bộ ảnh, nên gặp bộ khác thì kém đi.
+
+Đây là cách giải thích hợp lý; nhóm chưa có thí nghiệm tách riêng từng nguyên nhân.
+
+### Mục 3.7: Gộp mô hình có giúp ích trên nguồn ảnh mới không?
+**Không**, trong lần thử này. Trên 520 ảnh IoT-RiceMobileNet, ViT-S/16 riêng lẻ đúng 56,0%, ResNet-50 đúng 49,6%, còn gộp hai mô hình đúng 53,3%.
+
+Đây mới là một lần thử trên một nguồn, nên chưa đủ để kết luận cho mọi trường hợp.
+
+## Báo cáo 4: Kết luận và phụ lục
+
+### Mục 4.1: Những kết luận chính của báo cáo là gì?
+1. ViT-S/16 (86,3%) và ResNet-50 (85,3%) tốt nhất; khác biệt giữa hai mô hình chưa có ý nghĩa thống kê.
+2. Hai mô hình này hơn CNN tự xây dựng khoảng 14 điểm, cho thấy học chuyển giao có lợi rõ rệt.
+3. Lá khỏe, đốm nâu và khô vằn dễ nhận nhất; đạo ôn và cháy bìa lá khó nhất.
+4. Chia dữ liệu ngẫu nhiên làm accuracy tăng giả 6,1 điểm.
+5. Gộp hai mô hình đạt **87,4%**.
+6. Trên nguồn ảnh chưa từng học chỉ đúng **53,3%**, chưa đủ để dùng thực tế.
+
+### Mục 4.2: Đề tài đã đạt được các mục tiêu đề ra chưa?
+| Mục tiêu | Mức độ | Ghi chú |
+|---|---|---|
+| So sánh bốn kiến trúc cùng quy trình | Đạt | 5-fold theo nhóm |
+| Accuracy cao hơn mức cơ sở 27,7% | Đạt | Từ 71,7% đến 86,3% |
+| Xác định lớp khó và nguyên nhân | Đạt | Confusion matrix, Grad-CAM, ảnh sai |
+| Đo ảnh hưởng của cách chia dữ liệu | Đạt | Chia ngẫu nhiên tăng giả 6,1 điểm |
+| Đo accuracy trên nguồn ảnh mới | Đạt | 53,3%, còn thấp so với nhu cầu thực tế |
+
+### Mục 4.3: Đề tài còn những hạn chế nào?
+- **Tổng quát hóa thấp:** accuracy chỉ 53,3% trên nguồn mới; chưa có ảnh chụp tại Việt Nam.
+- **Nhãn chưa được kiểm chứng:** có 17 nhóm ảnh lẫn nhãn, và bạc lá của Kaggle khác hẳn các nguồn còn lại.
+- **Mất cân bằng:** cháy bìa lá chỉ 170 ảnh; khô vằn chỉ có một nguồn.
+- **Phương pháp:** chỉ một cách chia 5-fold với một hạt giống ngẫu nhiên, chưa dò tham số riêng cho từng mô hình; ngưỡng gom nhóm chọn bằng quan sát.
+
+### Mục 4.4: Hướng phát triển tiếp theo là gì?
+1. Nhờ chuyên gia xem lại nhãn, trước hết là bạc lá của Kaggle và các nhóm lẫn nhãn.
+2. Thu thập ảnh ngoài đồng tại **Việt Nam**, nhất là đạo ôn, cháy bìa lá và khô vằn.
+3. Thêm bước phát hiện hoặc phân đoạn lá trước khi phân loại.
+4. Lặp lại kiểm định chéo với nhiều hạt giống ngẫu nhiên và dò tham số riêng.
+5. Chưng cất tri thức sang CNN nhỏ để chạy trên điện thoại.
+
+### Mục 5: Báo cáo dựa trên những tài liệu nào?
+Báo cáo có 21 tài liệu tham khảo. Một số tài liệu chính:
+
+- **Bệnh học lúa:** Ou, *Rice Diseases* (1985)
+- **Mô hình:** He và cộng sự (ResNet, 2016), Tan và Le (EfficientNet, 2019), Dosovitskiy và cộng sự (ViT, 2021)
+- **Đánh giá:** McNemar (1947), Selvaraju và cộng sự (Grad-CAM, 2017), Kapoor và Narayanan (rò rỉ dữ liệu, 2023)
+- **Dữ liệu:** Kaggle (anshulm257), Sethy và cộng sự, RiceLeafBD, IoT-RiceMobileNet
+
+Danh sách đầy đủ nằm ở mục 5 của báo cáo.
+
+### Phụ lục: Mã nguồn gồm những tệp nào?
+| Tệp | Chức năng |
+|---|---|
+| `data.py` | Đọc ảnh, chia 5-fold, tăng cường dữ liệu |
+| `make_splits.py` | Loại ảnh trùng, gom nhóm, lưu cách chia |
+| `models.py` | Định nghĩa bốn mô hình và cách gộp |
+| `train.py` | Huấn luyện kiểm định chéo, thử trên nguồn mới |
+| `evaluate.py` | Tính chỉ số, kiểm định McNemar, vẽ biểu đồ |
+| `gradcam.py`, `error_analysis.py` | Grad-CAM và phân tích ảnh sai |
+| `figures.py` | Vẽ hình minh họa dữ liệu |
+| `predict.py` | Dự đoán một ảnh |
+| `analysis.py`, `components.py` | Phân vùng tổn thương, chỉ số ảnh, khoanh vùng |
+| `streamlit_app.py` | Ứng dụng web |
 
 ## Nguồn tham khảo
 
