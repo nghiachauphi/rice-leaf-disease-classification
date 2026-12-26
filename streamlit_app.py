@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
 import chat  # noqa: E402
+import faq  # noqa: E402
 from analysis import (BLUR, BRIGHT, DARK, SMALL, WHITE_BORDER, crop_leaf, entropy, flips, occlusion,  # noqa: E402
                       probs, quality, segment)
 from components import lasso, paste_image  # noqa: E402
@@ -616,9 +617,10 @@ def chat_facts():
 def chat_setup():
     """Hướng dẫn cài đặt nếu còn thiếu. Trả về đường dẫn mô hình khi đã sẵn sàng."""
     if chat.runtime() is None:
-        st.info("Trang này chạy mô hình ngôn ngữ ngay trên máy của bạn nên cần cài thêm thư viện, sau đó khởi động lại ứng dụng:")
+        st.info("Mục này chạy mô hình ngôn ngữ ngay trên máy của bạn nên cần cài thêm thư viện, sau đó khởi động lại ứng dụng:")
         st.code("pip install -r requirements-chat.txt", language="bash")
-        st.caption("Bản trực tuyến không bật phần này vì máy chủ miễn phí không đủ bộ nhớ.")
+        st.caption("Bản trực tuyến không bật phần này vì máy chủ miễn phí không đủ bộ nhớ. "
+                   "Mục **Câu hỏi có sẵn** dùng được ngay, không cần cài thêm.")
         return None
     path = chat.model_path()
     if path is None:
@@ -634,9 +636,46 @@ def chat_setup():
     return path
 
 
+@st.cache_data
+def get_faq():
+    return faq.load()
+
+
+def show_faq():
+    """Câu hỏi soạn sẵn trong docs/HOI_DAP.md, không cần mô hình ngôn ngữ."""
+    items = get_faq()
+    left, right = st.columns([5, 7], gap="large")
+    with left:
+        a, b = st.columns(2)
+        query = a.text_input("Tìm câu hỏi", placeholder="Tìm, ví dụ: đạo ôn bón đạm", label_visibility="collapsed")
+        topic = b.selectbox("Chủ đề", list(dict.fromkeys(i["topic"] for i in items)), index=None,
+                            placeholder=f"Tất cả chủ đề ({len(items)} câu)", label_visibility="collapsed")
+        found = [i for i in items if topic in (None, i["topic"])]
+        if query.strip():
+            found = faq.search(found, query)
+        if not found:
+            st.info("Không có câu nào khớp. Hãy thử từ khóa ngắn hơn, ví dụ tên bệnh, hoặc bỏ chọn chủ đề.")
+            return
+        with st.container(height=480):
+            # key đổi theo bộ lọc để câu khớp nhất luôn được chọn sẵn
+            q = st.radio("Câu hỏi", [i["q"] for i in found], key=f"faq-{topic}-{query}", label_visibility="collapsed")
+    item = next(i for i in found if i["q"] == q)
+    with right.container(border=True):
+        st.markdown(f"### {item['q']}\n:gray[:small[{item['topic']}]]\n\n{item['a']}")
+    right.caption("Thông tin tham khảo chung. Hãy hỏi cán bộ kỹ thuật địa phương trước khi dùng thuốc hoặc xử lý ruộng.")
+
+
 def page_chat():
-    head, clear = st.columns([5, 1], vertical_alignment="center")
-    head.title("Hỏi đáp về bệnh lá lúa")
+    st.title("Hỏi đáp về bệnh lá lúa")
+    ready, free = "Câu hỏi có sẵn", "Hỏi tự do"
+    mode = st.segmented_control("Cách hỏi", [ready, free], default=ready, label_visibility="collapsed")
+    if mode == free:
+        show_chat()
+    else:
+        show_faq()
+
+
+def show_chat():
     path = chat_setup()
     if path is None:
         return
@@ -651,7 +690,7 @@ def page_chat():
             col.button(q, width="stretch", on_click=st.session_state.update, kwargs={"suggested": q})
     if question:
         history.append({"role": "user", "content": question})
-    if history and clear.button("Xóa hội thoại", icon=":material/delete:", width="stretch"):
+    if history and st.button("Xóa hội thoại", icon=":material/delete:"):
         history.clear()
         st.rerun()
     for m in history:
