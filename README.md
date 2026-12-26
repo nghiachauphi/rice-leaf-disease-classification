@@ -13,7 +13,7 @@ streamlit run streamlit_app.py
 Ứng dụng mở tại http://localhost:8501, gồm:
 - **Dự đoán:** tải ảnh, dán ảnh bằng Ctrl+V, chụp ảnh hoặc dùng ảnh mẫu. Có xác suất, độ bất định, độ ổn định, phân vùng tổn thương, dự đoán riêng một lá đã khoanh, so sánh mô hình, Grad-CAM cho cả 4 mô hình, occlusion và xuất CSV.
   Mặc định ứng dụng gộp ResNet-50 và ViT-S/16 (accuracy 5-fold 87,4%; trên nguồn ảnh chưa từng học chỉ 53,3%). Khi hai mô hình bất đồng, ứng dụng báo "Chưa kết luận được".
-- **Hỏi đáp:** 154 câu hỏi có sẵn câu trả lời về bệnh lúa, cách dùng ứng dụng và từng mục của báo cáo, tìm theo từ khóa hoặc chủ đề, dùng được ngay trên máy và bản trực tuyến. Nội dung nằm trong [docs/HOI_DAP.md](docs/HOI_DAP.md). Mục **Hỏi tự do** cần cài thêm, xem bên dưới.
+- **Hỏi đáp:** 155 câu hỏi có sẵn câu trả lời về bệnh lúa, cách dùng ứng dụng và từng mục của báo cáo, tìm theo từ khóa hoặc chủ đề, dùng được ngay trên máy và bản trực tuyến. Nội dung nằm trong [docs/HOI_DAP.md](docs/HOI_DAP.md). Mục **Hỏi tự do** cần cài thêm, xem bên dưới.
 - **Kết quả:** số liệu và biểu đồ thực nghiệm.
 - **Dữ liệu và phương pháp.**
 

@@ -1,4 +1,4 @@
-# 154 câu hỏi đáp về bệnh lá lúa
+# 155 câu hỏi đáp về bệnh lá lúa
 
 Trang **Hỏi đáp** của ứng dụng đọc trực tiếp file này. Mỗi dòng `##` là một chủ đề, mỗi dòng `###` là một câu hỏi, phần bên dưới là câu trả lời. Sửa hoặc thêm câu hỏi ở đây rồi khởi động lại ứng dụng.
 
@@ -736,6 +736,21 @@ Mô hình chỉ **hỗ trợ**, không thay thế kết luận của cán bộ b
 
 ## Báo cáo 2: Phương pháp nghiên cứu
 
+### Mục 2.1: Mô hình học ảnh từ những nguồn dữ liệu nào?
+Từ **2.516 ảnh gốc** của **bốn bộ dữ liệu công khai**, số ảnh sau khi làm sạch:
+
+| Nguồn | Bạc lá | Đốm nâu | Lá khỏe | Đạo ôn | Cháy bìa lá | Khô vằn | Tổng |
+|---|---|---|---|---|---|---|---|
+| Kaggle (Rice Disease Dataset) | 89 | 141 | 184 | 93 | 76 | 284 | **867** |
+| Sethy và cộng sự | 63 | 76 | – | 65 | – | – | **204** |
+| RiceLeafBD (Bangladesh) | 334 | 343 | 248 | – | – | – | **925** |
+| IoT-RiceMobileNet | 72 | 138 | 91 | 125 | 94 | – | **520** |
+| **Tổng** | 558 | 698 | 523 | 283 | 170 | 284 | **2.516** |
+
+- **Khô vằn** chỉ có trong bộ Kaggle.
+- Ba bộ Sethy, RiceLeafBD và IoT-RiceMobileNet có giấy phép CC BY 4.0; trang của bộ Kaggle không nêu giấy phép và người gán nhãn.
+- 80 ảnh nền trắng của bộ Rice Leaf Diseases (UCI) **không dùng để học**, chỉ để kiểm tra.
+
 ### Mục 2.1: Dữ liệu được làm sạch như thế nào?
 Từ 10.139 ảnh thuộc 6 nhãn, còn lại **2.516 ảnh gốc**:
 
@@ -934,7 +949,7 @@ Kết quả chỉ phản ánh cấu hình đã thử, không có nghĩa Efficien
 
 Hai mô hình được huấn luyện song song trên một GPU, nên thời gian dài hơn khi chạy riêng.
 
-### Mục 3.2: Confusion matrix cho biết điều gì?
+### Mục 3.2: Mô hình hay nhầm những bệnh nào với nhau (confusion matrix)?
 Mỗi hàng là nhãn thật, mỗi cột là nhãn dự đoán; đường chéo là số ảnh đúng. ViT-S/16 sai 345 ảnh, nhầm nhiều nhất là:
 
 - **Bạc lá và đạo ôn:** 79 lỗi (23% tổng số lỗi)
